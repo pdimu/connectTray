@@ -12,6 +12,10 @@ A lightweight Windows system tray controller for Sony Bluetooth headphones and e
 
 ---
 
+> *you know it's vibecoded when it's made in rust*
+
+---
+
 ## Features
 
 - **Zero Bloat**: Native Win32 + Winsock2 RFCOMM. No Electron, no WebViews, ~2 MB RAM footprint.
@@ -34,7 +38,7 @@ A lightweight Windows system tray controller for Sony Bluetooth headphones and e
 ## Usage
 
 1. Pair your headphones in Windows under **Settings → Bluetooth & devices**.
-2. Download `connect-tray.exe` from the latest [Release](https://github.com/pdimu/connect-tray/releases).
+2. Download `connectTray.exe` from the latest [Release](https://github.com/pdimu/connectTray/releases).
 3. Run the executable. Right-click the headphone icon in the system tray to control settings.
 
 ---
@@ -45,8 +49,8 @@ Prerequisites: [Rust](https://rustup.rs/) (2024 edition) and Python 3.
 
 ```powershell
 # Clone the repository
-git clone https://github.com/pdimu/connect-tray.git
-cd connect-tray
+git clone https://github.com/pdimu/connectTray.git
+cd connectTray
 
 # Build optimized binary
 cargo build --release
@@ -55,7 +59,7 @@ cargo build --release
 python scripts/stamp_pe.py
 ```
 
-The resulting standalone executable is at `target/release/connect-tray.exe`.
+The resulting standalone executable is at `target/release/connectTray.exe`.
 
 ---
 

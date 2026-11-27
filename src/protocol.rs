@@ -461,7 +461,10 @@ pub fn encode_switch_source(mac: &str) -> Vec<u8> {
 
 pub fn parse_firmware_response(payload: &[u8]) -> Option<String> {
     if payload.len() > 2 && payload[0] == CMD_FW_RET {
-        let text = String::from_utf8_lossy(&payload[2..]).trim().to_string();
+        let raw = String::from_utf8_lossy(&payload[2..]);
+        let text = raw
+            .trim_matches(|c: char| !c.is_ascii_graphic())
+            .to_string();
         if !text.is_empty() {
             return Some(text);
         }
@@ -758,9 +761,11 @@ mod tests {
 
     #[test]
     fn test_capabilities_decode() {
-        // Firmware string: 05 02 '1' '.' '0' '.' '8'
+        // Firmware string: 05 02 '1' '.' '0' '.' '8' and length-prefixed 05 02 05 "1.1.4"
         let fw_payload = [0x05, 0x02, b'1', b'.', b'0', b'.', b'8'];
         assert_eq!(parse_firmware_response(&fw_payload).unwrap(), "1.0.8");
+        let fw_len_prefixed = [0x05, 0x02, 0x05, b'1', b'.', b'1', b'.', b'4'];
+        assert_eq!(parse_firmware_response(&fw_len_prefixed).unwrap(), "1.1.4");
 
         // Codec: 13 02 02 (AAC), 13 02 10 (LDAC)
         assert_eq!(parse_codec_response(&[0x13, 0x02, 0x02]).unwrap(), "AAC");

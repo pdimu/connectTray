@@ -25,9 +25,11 @@ fn terminate_stale_connect_tray_instances() {
                     let exe_name = String::from_utf16_lossy(&entry.szExeFile)
                         .trim_matches('\0')
                         .to_lowercase();
-                    if (exe_name == "connect-tray.exe" || exe_name == "connect-tray")
-                        && entry.th32ProcessID != my_pid
-                    {
+                    let exe_matches = exe_name == "connecttray.exe"
+                        || exe_name == "connecttray"
+                        || exe_name == "connect-tray.exe"
+                        || exe_name == "connect-tray";
+                    if exe_matches && entry.th32ProcessID != my_pid {
                         let h_proc = OpenProcess(PROCESS_TERMINATE, 0, entry.th32ProcessID);
                         if !h_proc.is_null() {
                             let _ = TerminateProcess(h_proc, 1);

@@ -1,6 +1,6 @@
 """
 Stamps multi-resolution PE icon resources and Windows 11 PerMonitorV2 manifest
-into the compiled connect-tray.exe binary using Win32 UpdateResourceW.
+into the compiled connectTray.exe binary using Win32 UpdateResourceW.
 """
 
 import argparse
@@ -9,6 +9,7 @@ from ctypes import wintypes
 import os
 import struct
 import sys
+import time
 
 def stamp(exe_path: str, ico_path: str):
     if not os.path.exists(exe_path):
@@ -67,28 +68,31 @@ def stamp(exe_path: str, ico_path: str):
     RT_GROUP_ICON = ctypes.cast(14, wintypes.LPCWSTR)
     RT_MANIFEST = ctypes.cast(24, wintypes.LPCWSTR)
 
-    h_update = BeginUpdateResourceW(exe_path, False)
-    if not h_update:
-        err = ctypes.GetLastError()
-        raise RuntimeError(f"BeginUpdateResourceW failed with error {err}")
+    for attempt in range(5):
+        h_update = BeginUpdateResourceW(exe_path, False)
+        if not h_update:
+            if attempt < 4:
+                time.sleep(0.3)
+                continue
+            err = ctypes.GetLastError()
+            raise RuntimeError(f"BeginUpdateResourceW failed with error {err}")
 
-    for icon_id, icon_data in icons:
-        buf = (ctypes.c_char * len(icon_data)).from_buffer_copy(icon_data)
-        res_id = ctypes.cast(icon_id, wintypes.LPCWSTR)
-        if not UpdateResourceW(h_update, RT_ICON, res_id, 1033, buf, len(icon_data)):
-            EndUpdateResourceW(h_update, True)
-            raise RuntimeError(f"UpdateResourceW RT_ICON failed: {ctypes.GetLastError()}")
+        try:
+            for icon_id, icon_data in icons:
+                buf = (ctypes.c_char * len(icon_data)).from_buffer_copy(icon_data)
+                res_id = ctypes.cast(icon_id, wintypes.LPCWSTR)
+                if not UpdateResourceW(h_update, RT_ICON, res_id, 1033, buf, len(icon_data)):
+                    raise RuntimeError(f"UpdateResourceW RT_ICON failed: {ctypes.GetLastError()}")
 
-    grp_buf = (ctypes.c_char * len(grp_data)).from_buffer_copy(grp_data)
-    if not UpdateResourceW(
-        h_update, RT_GROUP_ICON, ctypes.cast(1, wintypes.LPCWSTR), 1033, grp_buf, len(grp_data)
-    ):
-        EndUpdateResourceW(h_update, True)
-        raise RuntimeError(f"UpdateResourceW RT_GROUP_ICON failed: {ctypes.GetLastError()}")
+            grp_buf = (ctypes.c_char * len(grp_data)).from_buffer_copy(grp_data)
+            if not UpdateResourceW(
+                h_update, RT_GROUP_ICON, ctypes.cast(1, wintypes.LPCWSTR), 1033, grp_buf, len(grp_data)
+            ):
+                raise RuntimeError(f"UpdateResourceW RT_GROUP_ICON failed: {ctypes.GetLastError()}")
 
-    manifest_xml = b"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+            manifest_xml = b"""<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <assembly xmlns="urn:schemas-microsoft-com:asm.v1" manifestVersion="1.0">
-  <assemblyIdentity version="1.32.0.0" processorArchitecture="*" name="SonyConnectTray" type="win32"/>
+  <assemblyIdentity version="1.38.0.0" processorArchitecture="*" name="SonyConnectTray" type="win32"/>
   <description>Sony Connect Tray</description>
   <application xmlns="urn:schemas-microsoft-com:asm.v3">
     <windowsSettings>
@@ -103,25 +107,35 @@ def stamp(exe_path: str, ico_path: str):
   </dependency>
 </assembly>"""
 
-    man_buf = (ctypes.c_char * len(manifest_xml)).from_buffer_copy(manifest_xml)
-    if not UpdateResourceW(
-        h_update, RT_MANIFEST, ctypes.cast(1, wintypes.LPCWSTR), 1033, man_buf, len(manifest_xml)
-    ):
-        EndUpdateResourceW(h_update, True)
-        raise RuntimeError(f"UpdateResourceW RT_MANIFEST failed: {ctypes.GetLastError()}")
+            man_buf = (ctypes.c_char * len(manifest_xml)).from_buffer_copy(manifest_xml)
+            if not UpdateResourceW(
+                h_update, RT_MANIFEST, ctypes.cast(1, wintypes.LPCWSTR), 1033, man_buf, len(manifest_xml)
+            ):
+                raise RuntimeError(f"UpdateResourceW RT_MANIFEST failed: {ctypes.GetLastError()}")
 
-    if not EndUpdateResourceW(h_update, False):
-        raise RuntimeError(f"EndUpdateResourceW failed: {ctypes.GetLastError()}")
+            if not EndUpdateResourceW(h_update, False):
+                err = ctypes.GetLastError()
+                if err in (5, 110) and attempt < 4:
+                    time.sleep(0.3)
+                    continue
+                raise RuntimeError(f"EndUpdateResourceW failed: {err}")
+            break
+        except Exception:
+            EndUpdateResourceW(h_update, True)
+            if attempt < 4:
+                time.sleep(0.3)
+                continue
+            raise
 
     print(f"stamped {img_count}-layer PE icon and PerMonitorV2 manifest into {exe_path}")
 
 def main():
     repo_root = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-    default_exe = os.path.join(repo_root, "target", "release", "connect-tray.exe")
+    default_exe = os.path.join(repo_root, "target", "release", "connectTray.exe")
     default_ico = os.path.join(repo_root, "assets", "app.ico")
 
-    parser = argparse.ArgumentParser(description="Stamp PE icon and manifest into connect-tray.exe")
-    parser.add_argument("--exe", default=default_exe, help="Path to connect-tray.exe")
+    parser = argparse.ArgumentParser(description="Stamp PE icon and manifest into connectTray.exe")
+    parser.add_argument("--exe", default=default_exe, help="Path to connectTray.exe")
     parser.add_argument("--ico", default=default_ico, help="Path to app.ico")
     args = parser.parse_args()
 

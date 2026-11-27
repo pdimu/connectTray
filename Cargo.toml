@@ -1,15 +1,20 @@
 [package]
 name = "connect-tray"
-version = "1.32.0"
+version = "1.38.0"
 edition = "2024"
 description = "Lightweight Windows system tray controller for Sony Bluetooth headphones and earbuds"
 authors = ["Dimu <https://github.com/pdimu>"]
-repository = "https://github.com/pdimu/connect-tray"
-homepage = "https://github.com/pdimu/connect-tray"
+repository = "https://github.com/pdimu/connectTray"
+homepage = "https://github.com/pdimu/connectTray"
 license = "MIT"
 readme = "README.md"
 keywords = ["sony", "headphones", "tray", "bluetooth", "rfcomm"]
 categories = ["os::windows-apis", "multimedia::audio"]
+
+[[bin]]
+name = "connectTray"
+path = "src/main.rs"
+
 
 [dependencies]
 windows-sys = { version = "0.59", features = [

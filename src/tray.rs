@@ -6,12 +6,14 @@ use std::sync::Arc;
 
 use windows_sys::Win32::Foundation::{HWND, LPARAM, LRESULT, POINT, RECT, WPARAM};
 use windows_sys::Win32::Graphics::Gdi::{
-    AlphaBlend, BeginPaint, CreateCompatibleDC, CreateDIBSection, CreateFontIndirectW, CreatePen,
-    CreateSolidBrush, DeleteDC, DeleteObject, DrawTextW, EndPaint, FillRect, GetSysColor,
-    GetSysColorBrush, LineTo, MoveToEx, RoundRect, SelectObject, SetBkColor, SetBkMode,
-    SetTextColor, UpdateWindow, AC_SRC_ALPHA, AC_SRC_OVER, BITMAPINFO, BITMAPINFOHEADER,
-    BI_RGB, BLENDFUNCTION, DIB_RGB_COLORS, DT_CENTER, DT_SINGLELINE, DT_VCENTER, HBITMAP,
-    HBRUSH, HDC, HFONT, LOGFONTW, PAINTSTRUCT,
+    AlphaBlend, BeginPaint, BitBlt, CreateCompatibleDC, CreateDIBSection, CreateFontIndirectW,
+    CreatePen, CreateRectRgn, CreateSolidBrush, DeleteDC, DeleteObject, DrawTextW, EndPaint,
+    ExcludeClipRect, FillRect, GetDC, GetSysColor, GetSysColorBrush, GetWindowDC, InvalidateRect,
+    LineTo, MoveToEx, ReleaseDC, RestoreDC, RoundRect, SaveDC, SelectObject, SetBkColor, SetBkMode,
+    SetTextColor, StretchBlt, UpdateWindow, WindowFromDC, AC_SRC_ALPHA, AC_SRC_OVER,
+    BITMAPINFO, BITMAPINFOHEADER, BI_RGB, BLENDFUNCTION, DIB_RGB_COLORS, DT_CALCRECT, DT_CENTER,
+    DT_END_ELLIPSIS, DT_LEFT, DT_NOPREFIX, DT_RIGHT, DT_SINGLELINE, DT_VCENTER, HBITMAP, HBRUSH,
+    HDC, HFONT, HRGN, LOGFONTW, PAINTSTRUCT, SRCCOPY,
 };
 use windows_sys::Win32::System::DataExchange::{
     CloseClipboard, EmptyClipboard, OpenClipboard, SetClipboardData,
@@ -22,23 +24,29 @@ use windows_sys::Win32::System::Registry::{
     HKEY_CURRENT_USER, KEY_READ, KEY_WRITE, REG_SZ, RegCloseKey, RegDeleteValueW,
     RegOpenKeyExW, RegQueryValueExW, RegSetValueExW, HKEY,
 };
+use windows_sys::Win32::System::Threading::GetCurrentThreadId;
 use windows_sys::Win32::UI::Shell::{
     ShellExecuteW, Shell_NotifyIconW, NIF_ICON, NIF_MESSAGE, NIF_TIP, NIM_ADD, NIM_DELETE, NIM_MODIFY,
     NOTIFYICONDATAW,
 };
 use windows_sys::Win32::UI::WindowsAndMessaging::{
-    AppendMenuW, CreateIcon, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu,
-    DestroyWindow, DispatchMessageW, DrawIconEx, EndMenu, GetClientRect, GetCursorPos,
-    GetMenuItemID, GetMessageW, GetSystemMetrics, GetWindowTextW, IsChild, IsWindow, LoadCursorW,
-    LoadIconW, NONCLIENTMETRICSW, PostMessageW, PostQuitMessage, RegisterClassW,
-    RegisterWindowMessageW, SendMessageW, SetForegroundWindow, SetWindowTextW, ShowWindow,
-    SystemParametersInfoW, TrackPopupMenuEx, TranslateMessage, BS_OWNERDRAW, HICON, HMENU,
-    IDC_ARROW, MF_CHECKED, MF_DISABLED,
-    MF_GRAYED, MF_POPUP, MF_SEPARATOR, MF_STRING, MF_UNCHECKED, MSG, SM_CXSCREEN, SM_CYSCREEN,
-    SPI_GETNONCLIENTMETRICS, SW_SHOWNORMAL, TPM_RECURSE, TPM_RETURNCMD, TPM_RIGHTBUTTON, WM_APP,
-    WM_CLOSE, WM_COMMAND, WM_CTLCOLOREDIT, WM_CTLCOLORSTATIC, WM_DESTROY, WM_DRAWITEM,
-    WM_ERASEBKGND, WM_KEYDOWN, WM_LBUTTONUP, WM_MENURBUTTONUP, WM_NULL, WM_PAINT, WM_RBUTTONUP,
-    WM_SETFONT, WM_SETTINGCHANGE, WM_USER, WNDCLASSW, WS_CHILD, WS_EX_DLGMODALFRAME,
+    AppendMenuW, CallNextHookEx, CheckMenuItem, CheckMenuRadioItem, CreateIcon, CreatePopupMenu, CreateWindowExW, DefWindowProcW, DestroyMenu,
+    DestroyWindow, DispatchMessageW, DrawIconEx, EndMenu, GetClassNameW, GetClientRect, GetCursorPos,
+    GetMenuItemCount, GetMenuItemID, GetMenuItemInfoW, GetMessageW, GetSystemMetrics, GetWindow,
+    GetWindowRect, GetWindowTextW, GW_HWNDNEXT, IsChild, IsWindow, LoadCursorW, LoadIconW,
+    MENUITEMINFOW, MIIM_FTYPE, MIIM_ID, MIIM_DATA, MIIM_STATE, MIIM_STRING, MIIM_SUBMENU, MSG,
+    NONCLIENTMETRICSW, PostMessageW, PostQuitMessage, RegisterClassW, RegisterWindowMessageW,
+    SendMessageW, SetForegroundWindow, SetMenuItemInfoW, SetWindowPos, SetWindowsHookExW,
+    SetWindowTextW, ShowWindow, SystemParametersInfoW, TrackPopupMenuEx, TranslateMessage,
+    UnhookWindowsHookEx, BS_OWNERDRAW, HCBT_CREATEWND, HHOOK, HICON, HMENU, IDC_ARROW,
+    MF_BYCOMMAND, MF_CHECKED, MF_DISABLED, MF_GRAYED, MF_POPUP, MF_SEPARATOR, MF_STRING,
+    MF_UNCHECKED, SM_CXMENUCHECK, SM_CXSCREEN, SM_CYSCREEN, SPI_GETNONCLIENTMETRICS, SWP_DRAWFRAME,
+    SWP_NOACTIVATE, SWP_NOMOVE, SWP_NOOWNERZORDER, SWP_NOSIZE, SWP_NOZORDER, SWP_SHOWWINDOW,
+    SW_HIDE, SW_SHOWNORMAL, TPM_RECURSE, TPM_RETURNCMD, TPM_RIGHTBUTTON, WH_CBT, WINDOWPOS, WM_APP,
+    WM_CLOSE, WM_COMMAND, WM_CREATE, WM_CTLCOLOREDIT, WM_CTLCOLORSTATIC, WM_DESTROY, WM_DRAWITEM,
+    WM_ERASEBKGND, WM_KEYDOWN, WM_LBUTTONUP, WM_MEASUREITEM, WM_MENURBUTTONUP, WM_NCACTIVATE,
+    WM_NCDESTROY, WM_NCPAINT, WM_NULL, WM_PAINT, WM_PRINT, WM_RBUTTONUP, WM_SETFONT,
+    WM_SETTINGCHANGE, WM_USER, WM_WINDOWPOSCHANGED, WNDCLASSW, WS_CHILD, WS_EX_DLGMODALFRAME,
     WS_EX_TOPMOST, WS_OVERLAPPEDWINDOW, WS_POPUP, WS_TABSTOP, WS_VISIBLE,
 };
 
@@ -47,7 +55,18 @@ unsafe extern "system" {
     fn EnableWindow(hwnd: HWND, b_enable: i32) -> i32;
 }
 
-use crate::icon::{destroy_icon_safe, render_tray_icon};
+use crate::icon::{
+    destroy_icon_safe, render_menu_icon_pixels_styled, render_tray_icon,
+    MENU_ICON_ABOUT, MENU_ICON_ANC, MENU_ICON_APO, MENU_ICON_APO_FILLED, MENU_ICON_AUTOSTART,
+    MENU_ICON_AUTOSTART_FILLED, MENU_ICON_CLEAR_BASS, MENU_ICON_CLEAR_BASS_FILLED,
+    MENU_ICON_CODEC, MENU_ICON_CODEC_FILLED, MENU_ICON_DEBUG, MENU_ICON_DEBUG_FILLED,
+    MENU_ICON_DEV_WF, MENU_ICON_DEV_WH, MENU_ICON_EQ, MENU_ICON_IN_EAR, MENU_ICON_IN_EAR_FILLED,
+    MENU_ICON_LOGS, MENU_ICON_MULTIPOINT, MENU_ICON_MULTIPOINT_FILLED, MENU_ICON_OTHER,
+    MENU_ICON_QUIT, MENU_ICON_REFRESH, MENU_ICON_RESTART, MENU_ICON_SOURCE,
+    MENU_ICON_SPEAK_TO_CHAT, MENU_ICON_SPEAK_TO_CHAT_FILLED, MENU_ICON_TOUCH_SENSOR,
+    MENU_ICON_TOUCH_SENSOR_FILLED, MENU_ICON_UNINSTALL, MENU_ICON_VOICE_FOCUS,
+    MENU_ICON_VOICE_FOCUS_FILLED,
+};
 use crate::protocol::{AncMode, ConnectionMode, EqPreset, APO_NAMES};
 use crate::state::{BatteryTopology, DeviceManager};
 
@@ -78,11 +97,113 @@ const fn rgb(r: u8, g: u8, b: u8) -> u32 {
     (r as u32) | ((g as u32) << 8) | ((b as u32) << 16)
 }
 
+#[repr(C)]
+#[derive(Copy, Clone, Debug)]
+#[allow(non_snake_case)]
+pub struct MARGINS {
+    pub cxLeftWidth: i32,
+    pub cxRightWidth: i32,
+    pub cyTopHeight: i32,
+    pub cyBottomHeight: i32,
+}
+
+#[repr(C)]
+#[allow(non_snake_case)]
+struct DWM_BLURBEHIND {
+    dwFlags: u32,
+    fEnable: i32,
+    hRgnBlur: HRGN,
+    fTransitionOnMaximized: i32,
+}
+
+#[repr(C)]
+#[allow(non_snake_case)]
+struct ACCENT_POLICY {
+    AccentState: u32,
+    AccentFlags: u32,
+    GradientColor: u32,
+    AnimationId: u32,
+}
+
+#[repr(C)]
+#[allow(non_snake_case)]
+struct WINDOWCOMPOSITIONATTRIBUTEDATA {
+    Attribute: u32,
+    Data: *const std::ffi::c_void,
+    SizeOfData: usize,
+}
+
+#[repr(C)]
+#[allow(non_snake_case)]
+struct DTTOPTS {
+    dwSize: u32,
+    dwFlags: u32,
+    crText: u32,
+    crBorder: u32,
+    crShadow: u32,
+    iTextShadowType: i32,
+    ptShadowOffset: POINT,
+    iBorderSize: i32,
+    iFontPropId: i32,
+    iColorPropId: i32,
+    iStateId: i32,
+    fApplyOverlay: i32,
+    iGlowSize: i32,
+    pfnDrawTextCallback: *const std::ffi::c_void,
+    lParam: LPARAM,
+}
+
 type FnSetPreferredAppMode = unsafe extern "system" fn(i32) -> i32;
 type FnAllowDarkModeForWindow = unsafe extern "system" fn(HWND, i32) -> i32;
 type FnFlushMenuThemes = unsafe extern "system" fn();
 type FnSetWindowTheme = unsafe extern "system" fn(HWND, *const u16, *const u16) -> HRESULT;
+type FnOpenThemeData = unsafe extern "system" fn(HWND, *const u16) -> *mut std::ffi::c_void;
+type FnCloseThemeData = unsafe extern "system" fn(*mut std::ffi::c_void) -> HRESULT;
+type FnDrawThemeTextEx = unsafe extern "system" fn(
+    *mut std::ffi::c_void,
+    HDC,
+    i32,
+    i32,
+    *const u16,
+    i32,
+    u32,
+    *mut RECT,
+    *const DTTOPTS,
+) -> HRESULT;
 type FnDwmSetWindowAttribute = unsafe extern "system" fn(HWND, u32, *const std::ffi::c_void, u32) -> HRESULT;
+type FnDwmExtendFrameIntoClientArea = unsafe extern "system" fn(HWND, *const MARGINS) -> HRESULT;
+type FnDwmEnableBlurBehindWindow = unsafe extern "system" fn(HWND, *const DWM_BLURBEHIND) -> HRESULT;
+type FnDwmTransitionOwnedWindow = unsafe extern "system" fn(HWND, i32) -> HRESULT;
+type FnSetWindowCompositionAttribute =
+    unsafe extern "system" fn(HWND, *const WINDOWCOMPOSITIONATTRIBUTEDATA) -> i32;
+type FnGetDpiForWindow = unsafe extern "system" fn(HWND) -> u32;
+type FnSystemParametersInfoForDpi =
+    unsafe extern "system" fn(u32, u32, *mut std::ffi::c_void, u32, u32) -> i32;
+type SUBCLASSPROC = unsafe extern "system" fn(
+    hwnd: HWND,
+    u_msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    u_id_subclass: usize,
+    dw_ref_data: usize,
+) -> LRESULT;
+type FnSetWindowSubclass = unsafe extern "system" fn(
+    hwnd: HWND,
+    pfn_subclass: SUBCLASSPROC,
+    u_id_subclass: usize,
+    dw_ref_data: usize,
+) -> i32;
+type FnRemoveWindowSubclass = unsafe extern "system" fn(
+    hwnd: HWND,
+    pfn_subclass: SUBCLASSPROC,
+    u_id_subclass: usize,
+) -> i32;
+type FnDefSubclassProc = unsafe extern "system" fn(
+    hwnd: HWND,
+    u_msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+) -> LRESULT;
 type FnLoadIconWithScaleDown = unsafe extern "system" fn(
     hinst: *mut std::ffi::c_void,
     psz_name: *const u16,
@@ -94,7 +215,28 @@ type FnLoadIconWithScaleDown = unsafe extern "system" fn(
 static mut FN_FLUSH_MENU_THEMES: Option<FnFlushMenuThemes> = None;
 static mut FN_SET_WINDOW_THEME: Option<FnSetWindowTheme> = None;
 static mut FN_ALLOW_DARK_MODE_WINDOW: Option<FnAllowDarkModeForWindow> = None;
+static mut FN_OPEN_THEME_DATA: Option<FnOpenThemeData> = None;
+static mut FN_CLOSE_THEME_DATA: Option<FnCloseThemeData> = None;
+static mut FN_DRAW_THEME_TEXT_EX: Option<FnDrawThemeTextEx> = None;
 static mut FN_DWM_SET_WINDOW_ATTRIBUTE: Option<FnDwmSetWindowAttribute> = None;
+static mut FN_DWM_EXTEND_FRAME_INTO_CLIENT_AREA: Option<FnDwmExtendFrameIntoClientArea> = None;
+static mut FN_DWM_ENABLE_BLUR_BEHIND_WINDOW: Option<FnDwmEnableBlurBehindWindow> = None;
+static mut FN_DWM_TRANSITION_OWNED_WINDOW: Option<FnDwmTransitionOwnedWindow> = None;
+static mut FN_SET_WINDOW_COMPOSITION_ATTRIBUTE: Option<FnSetWindowCompositionAttribute> = None;
+static mut FN_GET_DPI_FOR_WINDOW: Option<FnGetDpiForWindow> = None;
+static mut FN_SPI_FOR_DPI: Option<FnSystemParametersInfoForDpi> = None;
+static mut FN_SET_WINDOW_SUBCLASS: Option<FnSetWindowSubclass> = None;
+static mut FN_REMOVE_WINDOW_SUBCLASS: Option<FnRemoveWindowSubclass> = None;
+static mut FN_DEF_SUBCLASS_PROC: Option<FnDefSubclassProc> = None;
+static mut MENU_CBT_HOOK: HHOOK = null_mut();
+static mut CBT_HOOK_REFCOUNT: usize = 0;
+const SUBCLASS_ID_MENU: usize = 0x534F4E59; // "SONY" in hex
+const DWMWA_WINDOW_CORNER_PREFERENCE: u32 = 33;
+const DWMWA_BORDER_COLOR: u32 = 34;
+const DWMWA_SYSTEMBACKDROP_TYPE: u32 = 38;
+const DWMWA_COLOR_NONE: u32 = 0xFFFF_FFFE;
+const DWMWCP_ROUND: u32 = 2;
+const DWMSBT_TRANSIENTWINDOW: u32 = 3; // Acrylic
 
 unsafe fn load_modern_system_icon(icon_id: *const u16, cx: i32, cy: i32) -> HICON {
     let comctl32 = LoadLibraryA(b"comctl32.dll\0".as_ptr());
@@ -126,12 +268,44 @@ pub unsafe fn init_dark_mode_support() {
             std::mem::transmute(GetProcAddress(uxtheme, 136 as usize as *const u8));
         FN_SET_WINDOW_THEME =
             std::mem::transmute(GetProcAddress(uxtheme, b"SetWindowTheme\0".as_ptr()));
+        FN_OPEN_THEME_DATA =
+            std::mem::transmute(GetProcAddress(uxtheme, b"OpenThemeData\0".as_ptr()));
+        FN_CLOSE_THEME_DATA =
+            std::mem::transmute(GetProcAddress(uxtheme, b"CloseThemeData\0".as_ptr()));
+        FN_DRAW_THEME_TEXT_EX =
+            std::mem::transmute(GetProcAddress(uxtheme, b"DrawThemeTextEx\0".as_ptr()));
+    }
+
+    let comctl32 = LoadLibraryA(b"comctl32.dll\0".as_ptr());
+    if !comctl32.is_null() {
+        FN_SET_WINDOW_SUBCLASS =
+            std::mem::transmute(GetProcAddress(comctl32, b"SetWindowSubclass\0".as_ptr()));
+        FN_REMOVE_WINDOW_SUBCLASS =
+            std::mem::transmute(GetProcAddress(comctl32, b"RemoveWindowSubclass\0".as_ptr()));
+        FN_DEF_SUBCLASS_PROC =
+            std::mem::transmute(GetProcAddress(comctl32, b"DefSubclassProc\0".as_ptr()));
     }
 
     let dwmapi = LoadLibraryA(b"dwmapi.dll\0".as_ptr());
     if !dwmapi.is_null() {
         FN_DWM_SET_WINDOW_ATTRIBUTE =
             std::mem::transmute(GetProcAddress(dwmapi, b"DwmSetWindowAttribute\0".as_ptr()));
+        FN_DWM_EXTEND_FRAME_INTO_CLIENT_AREA =
+            std::mem::transmute(GetProcAddress(dwmapi, b"DwmExtendFrameIntoClientArea\0".as_ptr()));
+        FN_DWM_ENABLE_BLUR_BEHIND_WINDOW =
+            std::mem::transmute(GetProcAddress(dwmapi, b"DwmEnableBlurBehindWindow\0".as_ptr()));
+        FN_DWM_TRANSITION_OWNED_WINDOW =
+            std::mem::transmute(GetProcAddress(dwmapi, b"DwmTransitionOwnedWindow\0".as_ptr()));
+    }
+
+    let user32 = LoadLibraryA(b"user32.dll\0".as_ptr());
+    if !user32.is_null() {
+        FN_SET_WINDOW_COMPOSITION_ATTRIBUTE =
+            std::mem::transmute(GetProcAddress(user32, b"SetWindowCompositionAttribute\0".as_ptr()));
+        FN_GET_DPI_FOR_WINDOW =
+            std::mem::transmute(GetProcAddress(user32, b"GetDpiForWindow\0".as_ptr()));
+        FN_SPI_FOR_DPI =
+            std::mem::transmute(GetProcAddress(user32, b"SystemParametersInfoForDpi\0".as_ptr()));
     }
 }
 
@@ -159,6 +333,1169 @@ pub unsafe fn set_dwm_dark_mode(hwnd: HWND, enable: bool) {
     }
 }
 
+const WM_UAHDRAWMENU: u32 = 0x0091;
+const WM_UAHNCPAINTMENUPOPUP: u32 = 0x0095;
+const MN_SIZEWINDOW: u32 = 0x01E2;
+const DTT_TEXTCOLOR: u32 = 1;
+const DTT_COMPOSITED: u32 = 1 << 13;
+const DWM_BB_ENABLE: u32 = 0x0001;
+const DWM_BB_BLURREGION: u32 = 0x0002;
+const DWM_BB_TRANSITIONONMAXIMIZED: u32 = 0x0004;
+const WCA_ACCENT_POLICY: u32 = 19;
+const MFT_OWNERDRAW: u32 = 0x0100;
+const MFT_RADIOCHECK: u32 = 0x0200;
+const MFT_SEPARATOR: u32 = 0x0800;
+const MFS_CHECKED_FLAG: u32 = 0x0008;
+const MFS_DISABLED_MASK: u32 = 0x0003;
+const ODT_MENU: u32 = 1;
+const ODS_CHECKED: u32 = 0x0008;
+const ODS_DISABLED_MASK: u32 = 0x0006;
+
+#[repr(C)]
+struct MEASUREITEMSTRUCT {
+    ctl_type: u32,
+    ctl_id: u32,
+    item_id: u32,
+    item_width: u32,
+    item_height: u32,
+    item_data: usize,
+}
+
+#[repr(C)]
+struct UahMenu {
+    hmenu: HMENU,
+    hdc: HDC,
+    dw_flags: u32,
+}
+
+#[inline]
+fn premul_bgra(r: u8, g: u8, b: u8, a: u8) -> u32 {
+    let pr = ((r as u32 * a as u32 + 127) / 255) as u8;
+    let pg = ((g as u32 * a as u32 + 127) / 255) as u8;
+    let pb = ((b as u32 * a as u32 + 127) / 255) as u8;
+    u32::from_le_bytes([pb, pg, pr, a])
+}
+
+#[inline]
+fn composite_fg_over_bgra(fg: u32, bg: u32) -> u32 {
+    let [fb, fg_c, fr, fa] = fg.to_le_bytes();
+    if fa == 0 {
+        return bg;
+    }
+    if fa == 255 || bg == 0 {
+        return fg;
+    }
+    let [bb, bg_c, br, ba] = bg.to_le_bytes();
+    let inv_a = 255 - fa as u32;
+    let ob = (fb as u32 + (bb as u32 * inv_a + 127) / 255).min(255) as u8;
+    let og = (fg_c as u32 + (bg_c as u32 * inv_a + 127) / 255).min(255) as u8;
+    let or = (fr as u32 + (br as u32 * inv_a + 127) / 255).min(255) as u8;
+    let oa = (fa as u32 + (ba as u32 * inv_a + 127) / 255).min(255) as u8;
+    u32::from_le_bytes([ob, og, or, oa])
+}
+
+unsafe fn create_top_down_dib(hdc: HDC, width: i32, height: i32) -> Option<(HBITMAP, *mut u32)> {
+    let mut bmi: BITMAPINFO = std::mem::zeroed();
+    bmi.bmiHeader.biSize = size_of::<BITMAPINFOHEADER>() as u32;
+    bmi.bmiHeader.biWidth = width;
+    bmi.bmiHeader.biHeight = -height;
+    bmi.bmiHeader.biPlanes = 1;
+    bmi.bmiHeader.biBitCount = 32;
+    bmi.bmiHeader.biCompression = BI_RGB;
+
+    let mut bits_ptr: *mut std::ffi::c_void = null_mut();
+    let hbm = CreateDIBSection(
+        hdc,
+        &bmi,
+        DIB_RGB_COLORS,
+        &mut bits_ptr,
+        null_mut(),
+        0,
+    );
+    if hbm.is_null() || bits_ptr.is_null() {
+        if !hbm.is_null() {
+            DeleteObject(hbm);
+        }
+        return None;
+    }
+    Some((hbm, bits_ptr as *mut u32))
+}
+
+unsafe fn fill_menu_rect_bgra(hdc: HDC, rc: &RECT, bgra: u32) {
+    let width = rc.right - rc.left;
+    let height = rc.bottom - rc.top;
+    if hdc.is_null() || width <= 0 || height <= 0 {
+        return;
+    }
+    let Some((hbm, bits)) = create_top_down_dib(hdc, 1, 1) else {
+        return;
+    };
+    *bits = bgra;
+    let mem_dc = CreateCompatibleDC(hdc);
+    if !mem_dc.is_null() {
+        let old_bm = SelectObject(mem_dc, hbm);
+        StretchBlt(
+            hdc,
+            rc.left,
+            rc.top,
+            width,
+            height,
+            mem_dc,
+            0,
+            0,
+            1,
+            1,
+            SRCCOPY,
+        );
+        SelectObject(mem_dc, old_bm);
+        DeleteDC(mem_dc);
+    }
+    DeleteObject(hbm);
+}
+
+unsafe fn clear_menu_nc_frame_hdc(hwnd: HWND, hdc: HDC) {
+    if hdc.is_null() {
+        return;
+    }
+    let mut wrc: RECT = std::mem::zeroed();
+    let mut crc: RECT = std::mem::zeroed();
+    if GetWindowRect(hwnd, &mut wrc) != 0 && GetClientRect(hwnd, &mut crc) != 0 {
+        let ww = wrc.right - wrc.left;
+        let wh = wrc.bottom - wrc.top;
+        let cw = crc.right - crc.left;
+        let ch = crc.bottom - crc.top;
+        let bx = ((ww - cw) / 2).max(0);
+        let by = ((wh - ch) / 2).max(0);
+        let saved = SaveDC(hdc);
+        ExcludeClipRect(hdc, bx, by, bx + cw, by + ch);
+        let frame_rc = RECT {
+            left: 0,
+            top: 0,
+            right: ww,
+            bottom: wh,
+        };
+        fill_menu_rect_bgra(hdc, &frame_rc, 0x0000_0000);
+        if saved != 0 {
+            RestoreDC(hdc, saved);
+        }
+    }
+}
+
+unsafe fn clear_menu_nc_frame(hwnd: HWND) {
+    let hdc = GetWindowDC(hwnd);
+    if hdc.is_null() {
+        return;
+    }
+    clear_menu_nc_frame_hdc(hwnd, hdc);
+    ReleaseDC(hwnd, hdc);
+}
+
+#[inline]
+fn rounded_pill_bgra(x: i32, y: i32, w: i32, h: i32, dpi: u32, is_dark: bool) -> u32 {
+    let scale = (dpi as f32 / 96.0).max(1.0);
+    let pad_x = 4.0 * scale;
+    let pad_y = 1.0 * scale;
+    let radius = 4.0 * scale;
+    let x0 = pad_x;
+    let x1 = w as f32 - pad_x;
+    let y0 = pad_y;
+    let y1 = h as f32 - pad_y;
+    if x1 <= x0 + 2.0 * radius || y1 <= y0 + 2.0 * radius {
+        return 0x0000_0000;
+    }
+    let cx = (x0 + x1) * 0.5;
+    let cy = (y0 + y1) * 0.5;
+    let hx = (x1 - x0) * 0.5 - radius;
+    let hy = (y1 - y0) * 0.5 - radius;
+    let qx = (x as f32 + 0.5 - cx).abs() - hx;
+    let qy = (y as f32 + 0.5 - cy).abs() - hy;
+    let dist = qx.max(0.0).hypot(qy.max(0.0)) + qx.max(qy).min(0.0) - radius;
+    let cov = (0.5 - dist).clamp(0.0, 1.0);
+    if cov <= 0.0 {
+        return 0x0000_0000;
+    }
+    if is_dark {
+        premul_bgra(255, 255, 255, (22.0 * cov).round() as u8)
+    } else {
+        premul_bgra(0, 0, 0, (14.0 * cov).round() as u8)
+    }
+}
+
+struct MenuItemMeta {
+    is_separator: bool,
+    is_disabled: bool,
+    is_checked: bool,
+    is_radio: bool,
+    has_submenu: bool,
+    text: Vec<u16>,
+}
+
+unsafe fn get_menu_item_meta(hmenu: HMENU, pos: u32) -> Option<MenuItemMeta> {
+    if hmenu.is_null() {
+        return None;
+    }
+    let mut text_buf = vec![0u16; 256];
+    let mut mii: MENUITEMINFOW = std::mem::zeroed();
+    mii.cbSize = size_of::<MENUITEMINFOW>() as u32;
+    mii.fMask = MIIM_FTYPE | MIIM_STATE | MIIM_SUBMENU | MIIM_STRING;
+    mii.dwTypeData = text_buf.as_mut_ptr();
+    mii.cch = text_buf.len() as u32;
+    if GetMenuItemInfoW(hmenu, pos, 1, &mut mii) == 0 {
+        return None;
+    }
+    let len = (mii.cch as usize).min(text_buf.len().saturating_sub(1));
+    text_buf.truncate(len);
+    Some(MenuItemMeta {
+        is_separator: (mii.fType & MFT_SEPARATOR) != 0,
+        is_disabled: (mii.fState & MFS_DISABLED_MASK) != 0,
+        is_checked: (mii.fState & MFS_CHECKED_FLAG) != 0,
+        is_radio: (mii.fType & MFT_RADIOCHECK) != 0,
+        has_submenu: !mii.hSubMenu.is_null(),
+        text: text_buf,
+    })
+}
+
+unsafe fn get_dpi_menu_font(dpi: u32) -> HFONT {
+    let mut ncm: NONCLIENTMETRICSW = std::mem::zeroed();
+    ncm.cbSize = size_of::<NONCLIENTMETRICSW>() as u32;
+    let ok = if let Some(spi_dpi) = FN_SPI_FOR_DPI {
+        spi_dpi(
+            SPI_GETNONCLIENTMETRICS,
+            ncm.cbSize,
+            &mut ncm as *mut _ as *mut std::ffi::c_void,
+            0,
+            dpi,
+        )
+    } else {
+        SystemParametersInfoW(
+            SPI_GETNONCLIENTMETRICS,
+            ncm.cbSize,
+            &mut ncm as *mut _ as *mut std::ffi::c_void,
+            0,
+        )
+    };
+    if ok != 0 {
+        CreateFontIndirectW(&ncm.lfMenuFont)
+    } else {
+        null_mut()
+    }
+}
+
+#[allow(clippy::too_many_arguments)]
+unsafe fn render_dtt_menu_text(
+    hwnd: HWND,
+    ref_hdc: HDC,
+    w: i32,
+    h: i32,
+    dpi: u32,
+    text_left: i32,
+    text_right: i32,
+    text: &[u16],
+    is_dark: bool,
+    is_selected: bool,
+    is_disabled: bool,
+    dst_pixels: &mut [u32],
+) -> bool {
+    let (Some(open_theme), Some(close_theme), Some(draw_text_ex)) =
+        (FN_OPEN_THEME_DATA, FN_CLOSE_THEME_DATA, FN_DRAW_THEME_TEXT_EX)
+    else {
+        return false;
+    };
+    if text.is_empty() {
+        return false;
+    }
+
+    let menu_class: [u16; 5] = [b'M' as u16, b'e' as u16, b'n' as u16, b'u' as u16, 0];
+    let htheme = open_theme(hwnd, menu_class.as_ptr());
+    if htheme.is_null() {
+        return false;
+    }
+
+    let Some((text_bm, text_bits)) = create_top_down_dib(ref_hdc, w, h) else {
+        close_theme(htheme);
+        return false;
+    };
+    let text_dc = CreateCompatibleDC(ref_hdc);
+    if text_dc.is_null() {
+        DeleteObject(text_bm);
+        close_theme(htheme);
+        return false;
+    }
+
+    let text_pixels = std::slice::from_raw_parts_mut(text_bits, (w * h) as usize);
+    text_pixels.fill(0x0000_0000);
+
+    let old_bm = SelectObject(text_dc, text_bm);
+    let hfont = get_dpi_menu_font(dpi);
+    let old_font = if !hfont.is_null() {
+        SelectObject(text_dc, hfont)
+    } else {
+        null_mut()
+    };
+
+    let cr_text = match (is_dark, is_disabled) {
+        (true, true) => rgb(138, 138, 138),
+        (true, false) => rgb(255, 255, 255),
+        (false, true) => rgb(128, 128, 128),
+        (false, false) => rgb(0, 0, 0),
+    };
+    let state_id = match (is_selected, is_disabled) {
+        (true, true) => 4,
+        (false, true) => 3,
+        (true, false) => 2,
+        (false, false) => 1,
+    };
+
+    let mut opts: DTTOPTS = std::mem::zeroed();
+    opts.dwSize = size_of::<DTTOPTS>() as u32;
+    opts.dwFlags = DTT_COMPOSITED | DTT_TEXTCOLOR;
+    opts.crText = cr_text;
+
+    let tab_pos = text.iter().position(|&c| c == b'\t' as u16);
+    let (left_slice, right_slice) = match tab_pos {
+        Some(pos) => (&text[..pos], &text[pos + 1..]),
+        None => (text, &[][..]),
+    };
+
+    let mut ok = true;
+    if !left_slice.is_empty() {
+        let mut rc_left = RECT {
+            left: text_left,
+            top: 0,
+            right: text_right,
+            bottom: h,
+        };
+        let hr = draw_text_ex(
+            htheme,
+            text_dc,
+            14,
+            state_id,
+            left_slice.as_ptr(),
+            left_slice.len() as i32,
+            DT_LEFT | DT_VCENTER | DT_SINGLELINE | DT_END_ELLIPSIS | DT_NOPREFIX,
+            &mut rc_left,
+            &opts,
+        );
+        if hr != 0 {
+            ok = false;
+        }
+    }
+    if ok && !right_slice.is_empty() {
+        let mut rc_right = RECT {
+            left: text_left,
+            top: 0,
+            right: text_right,
+            bottom: h,
+        };
+        let _ = draw_text_ex(
+            htheme,
+            text_dc,
+            14,
+            state_id,
+            right_slice.as_ptr(),
+            right_slice.len() as i32,
+            DT_RIGHT | DT_VCENTER | DT_SINGLELINE | DT_NOPREFIX,
+            &mut rc_right,
+            &opts,
+        );
+    }
+
+    if !old_font.is_null() {
+        SelectObject(text_dc, old_font);
+    }
+    if !hfont.is_null() {
+        DeleteObject(hfont);
+    }
+    SelectObject(text_dc, old_bm);
+    DeleteDC(text_dc);
+    close_theme(htheme);
+
+    if ok {
+        for (dst, &fg) in dst_pixels.iter_mut().zip(text_pixels.iter()) {
+            if fg != 0 {
+                *dst = composite_fg_over_bgra(fg, *dst);
+            }
+        }
+    }
+
+    DeleteObject(text_bm);
+    ok
+}
+
+#[inline]
+fn dp(val: i32, dpi: u32) -> i32 {
+    ((val as f32) * (dpi as f32 / 96.0).max(1.0)).round() as i32
+}
+
+#[derive(Clone, Copy)]
+enum OwnerMenuIcon {
+    None,
+    Static(usize),
+}
+
+struct OwnerMenuItemData {
+    hmenu: HMENU,
+    pos: u32,
+    icon: OwnerMenuIcon,
+    has_submenu: bool,
+    min_width_sample: Option<Vec<u16>>,
+}
+
+static mut ACTIVE_MENU_HWNDS: Vec<HWND> = Vec::new();
+
+pub unsafe fn invalidate_open_menus() {
+    ACTIVE_MENU_HWNDS.retain(|&h| !h.is_null());
+    for &hwnd in &ACTIVE_MENU_HWNDS {
+        let _ = InvalidateRect(hwnd, null_mut(), 0);
+    }
+}
+
+#[inline]
+fn scale_premul_bgra(bgra: u32, cov: f32) -> u32 {
+    let c = cov.clamp(0.0, 1.0);
+    if c <= 0.0 {
+        return 0;
+    }
+    if c >= 1.0 {
+        return bgra;
+    }
+    let [b, g, r, a] = bgra.to_le_bytes();
+    u32::from_le_bytes([
+        (b as f32 * c).round() as u8,
+        (g as f32 * c).round() as u8,
+        (r as f32 * c).round() as u8,
+        (a as f32 * c).round() as u8,
+    ])
+}
+
+fn draw_sdf_circle(
+    pixels: &mut [u32],
+    w: i32,
+    h: i32,
+    cx: f32,
+    cy: f32,
+    radius: f32,
+    bgra: u32,
+) {
+    let y0 = (cy - radius - 1.5).floor().max(0.0) as i32;
+    let y1 = ((cy + radius + 1.5).ceil() as i32).min(h - 1);
+    let x0 = (cx - radius - 1.5).floor().max(0.0) as i32;
+    let x1 = ((cx + radius + 1.5).ceil() as i32).min(w - 1);
+    for y in y0..=y1 {
+        let py = y as f32 + 0.5;
+        let row = (y * w) as usize;
+        for x in x0..=x1 {
+            let px = x as f32 + 0.5;
+            let d = ((px - cx).powi(2) + (py - cy).powi(2)).sqrt();
+            let cov = (radius + 0.5 - d).clamp(0.0, 1.0);
+            if cov > 0.0 {
+                let idx = row + x as usize;
+                pixels[idx] = composite_fg_over_bgra(scale_premul_bgra(bgra, cov), pixels[idx]);
+            }
+        }
+    }
+}
+
+#[inline]
+fn dist_point_to_segment(px: f32, py: f32, ax: f32, ay: f32, bx: f32, by: f32) -> f32 {
+    let vx = bx - ax;
+    let vy = by - ay;
+    let len_sq = vx * vx + vy * vy;
+    if len_sq <= 1e-6 {
+        return ((px - ax).powi(2) + (py - ay).powi(2)).sqrt();
+    }
+    let t = (((px - ax) * vx + (py - ay) * vy) / len_sq).clamp(0.0, 1.0);
+    let dx = px - (ax + t * vx);
+    let dy = py - (ay + t * vy);
+    (dx * dx + dy * dy).sqrt()
+}
+
+#[allow(clippy::too_many_arguments)]
+fn draw_sdf_two_segments(
+    pixels: &mut [u32],
+    w: i32,
+    h: i32,
+    ax: f32,
+    ay: f32,
+    bx: f32,
+    by: f32,
+    cx: f32,
+    cy: f32,
+    half_thick: f32,
+    bgra: u32,
+) {
+    let pad = half_thick + 1.5;
+    let x0 = (ax.min(bx).min(cx) - pad).floor().max(0.0) as i32;
+    let x1 = ((ax.max(bx).max(cx) + pad).ceil() as i32).min(w - 1);
+    let y0 = (ay.min(by).min(cy) - pad).floor().max(0.0) as i32;
+    let y1 = ((ay.max(by).max(cy) + pad).ceil() as i32).min(h - 1);
+    for y in y0..=y1 {
+        let py = y as f32 + 0.5;
+        let row = (y * w) as usize;
+        for x in x0..=x1 {
+            let px = x as f32 + 0.5;
+            let d1 = dist_point_to_segment(px, py, ax, ay, bx, by);
+            let d2 = dist_point_to_segment(px, py, bx, by, cx, cy);
+            let cov = (half_thick + 0.5 - d1.min(d2)).clamp(0.0, 1.0);
+            if cov > 0.0 {
+                let idx = row + x as usize;
+                pixels[idx] = composite_fg_over_bgra(scale_premul_bgra(bgra, cov), pixels[idx]);
+            }
+        }
+    }
+}
+
+fn composite_icon_pixels(
+    dst: &mut [u32],
+    dst_w: i32,
+    dst_h: i32,
+    src: &[u32],
+    src_sz: usize,
+    x0: i32,
+    y0: i32,
+) {
+    let sz = src_sz as i32;
+    for sy in 0..sz {
+        let dy = y0 + sy;
+        if dy < 0 || dy >= dst_h {
+            continue;
+        }
+        let src_row = sy as usize * src_sz;
+        let dst_row = (dy * dst_w) as usize;
+        for sx in 0..sz {
+            let dx = x0 + sx;
+            if dx < 0 || dx >= dst_w {
+                continue;
+            }
+            let fg = src[src_row + sx as usize];
+            if fg != 0 {
+                let idx = dst_row + dx as usize;
+                dst[idx] = composite_fg_over_bgra(fg, dst[idx]);
+            }
+        }
+    }
+}
+
+unsafe fn measure_menu_text_width(dpi: u32, text: &[u16]) -> i32 {
+    if text.is_empty() {
+        return 0;
+    }
+    let hdc = GetDC(null_mut());
+    if hdc.is_null() {
+        return 0;
+    }
+    let hfont = get_dpi_menu_font(dpi);
+    let old_font = if !hfont.is_null() {
+        SelectObject(hdc, hfont)
+    } else {
+        null_mut()
+    };
+
+    let tab_pos = text.iter().position(|&c| c == b'\t' as u16);
+    let (left_slice, right_slice) = match tab_pos {
+        Some(pos) => (&text[..pos], &text[pos + 1..]),
+        None => (text, &[][..]),
+    };
+
+    let measure_slice = |s: &[u16]| -> i32 {
+        if s.is_empty() {
+            return 0;
+        }
+        let mut rc = RECT { left: 0, top: 0, right: 0, bottom: 0 };
+        DrawTextW(hdc, s.as_ptr(), s.len() as i32, &mut rc, DT_CALCRECT | DT_SINGLELINE | DT_NOPREFIX);
+        (rc.right - rc.left).max(0)
+    };
+
+    let left_w = measure_slice(left_slice);
+    let right_w = if right_slice.is_empty() {
+        0
+    } else {
+        dp(16, dpi) + measure_slice(right_slice)
+    };
+
+    if !old_font.is_null() {
+        SelectObject(hdc, old_font);
+    }
+    if !hfont.is_null() {
+        DeleteObject(hfont);
+    }
+    ReleaseDC(null_mut(), hdc);
+    left_w + right_w
+}
+
+unsafe fn prepare_fluent_owner_draw_menu(
+    hmenu: HMENU,
+    icons: &[(usize, u32, OwnerMenuIcon)],
+    store: &mut Vec<Box<OwnerMenuItemData>>,
+) {
+    if hmenu.is_null() {
+        return;
+    }
+    let count = GetMenuItemCount(hmenu);
+    if count <= 0 {
+        return;
+    }
+    for pos in 0..(count as u32) {
+        let mut mii: MENUITEMINFOW = std::mem::zeroed();
+        mii.cbSize = size_of::<MENUITEMINFOW>() as u32;
+        mii.fMask = MIIM_FTYPE | MIIM_ID | MIIM_SUBMENU;
+        if GetMenuItemInfoW(hmenu, pos, 1, &mut mii) == 0 {
+            continue;
+        }
+        let sub = mii.hSubMenu;
+        let icon = icons
+            .iter()
+            .rev()
+            .find(|&&(m, p, _)| m == hmenu as usize && p == pos)
+            .map(|&(_, _, ic)| ic)
+            .unwrap_or(OwnerMenuIcon::None);
+        let min_width_sample = if mii.wID == ID_HEADER_STATUS as u32 {
+            Some(to_wide("status: connecting..."))
+        } else {
+            None
+        };
+        let mut boxed = Box::new(OwnerMenuItemData {
+            hmenu,
+            pos,
+            icon,
+            has_submenu: !sub.is_null(),
+            min_width_sample,
+        });
+        let ptr = boxed.as_mut() as *mut OwnerMenuItemData as usize;
+        store.push(boxed);
+
+        let mut upd: MENUITEMINFOW = std::mem::zeroed();
+        upd.cbSize = size_of::<MENUITEMINFOW>() as u32;
+        upd.fMask = MIIM_FTYPE | MIIM_DATA;
+        upd.fType = mii.fType | MFT_OWNERDRAW;
+        upd.dwItemData = ptr;
+        SetMenuItemInfoW(hmenu, pos, 1, &upd);
+
+        if !sub.is_null() {
+            prepare_fluent_owner_draw_menu(sub, icons, store);
+        }
+    }
+}
+
+unsafe fn update_owner_item_icon(hmenu: HMENU, item_id: usize, icon: OwnerMenuIcon) {
+    if hmenu.is_null() {
+        return;
+    }
+    let mut mii: MENUITEMINFOW = std::mem::zeroed();
+    mii.cbSize = size_of::<MENUITEMINFOW>() as u32;
+    mii.fMask = MIIM_DATA;
+    if GetMenuItemInfoW(hmenu, item_id as u32, 0, &mut mii) != 0 && mii.dwItemData != 0 {
+        let data = mii.dwItemData as *mut OwnerMenuItemData;
+        (*data).icon = icon;
+    }
+}
+
+const MENU_ROW_DP: i32 = 22;
+const MENU_SEP_DP: i32 = 7;
+const MENU_ICON_X_DP: i32 = 10;
+const MENU_ICON_SZ_DP: i32 = 16;
+const MENU_ICON_GAP_DP: i32 = 8;
+const MENU_RIGHT_DP: i32 = 10;
+const MENU_RIGHT_SUB_DP: i32 = 24;
+
+unsafe fn handle_owner_menu_measure_item(hwnd_owner: HWND, lparam: LPARAM) -> LRESULT {
+    let mis = lparam as *mut MEASUREITEMSTRUCT;
+    if mis.is_null() || (*mis).ctl_type != ODT_MENU {
+        return 0;
+    }
+    let data = (*mis).item_data as *const OwnerMenuItemData;
+    if data.is_null() {
+        return 0;
+    }
+    let dpi = FN_GET_DPI_FOR_WINDOW.map(|f| f(hwnd_owner)).unwrap_or(96).max(96);
+    let meta = get_menu_item_meta((*data).hmenu, (*data).pos);
+    if meta.as_ref().is_some_and(|m| m.is_separator) {
+        (*mis).item_height = dp(MENU_SEP_DP, dpi) as u32;
+        (*mis).item_width = dp(60, dpi) as u32;
+        return 1;
+    }
+
+    (*mis).item_height = dp(MENU_ROW_DP, dpi) as u32;
+    let icon_sz = dp(MENU_ICON_SZ_DP, dpi).max(16);
+    let x_text = dp(MENU_ICON_X_DP, dpi) + icon_sz + dp(MENU_ICON_GAP_DP, dpi);
+    let has_sub = (*data).has_submenu || meta.as_ref().is_some_and(|m| m.has_submenu);
+    let right_pad = dp(if has_sub { MENU_RIGHT_SUB_DP } else { MENU_RIGHT_DP }, dpi);
+    let mut text_w = meta
+        .as_ref()
+        .map_or(0, |m| measure_menu_text_width(dpi, &m.text));
+    if let Some(ref sample) = (*data).min_width_sample {
+        text_w = text_w.max(measure_menu_text_width(dpi, sample));
+    }
+    let cx_adj = (GetSystemMetrics(SM_CXMENUCHECK) - dp(4, dpi)).max(0);
+    (*mis).item_width = (x_text + text_w + right_pad - cx_adj).max(dp(120, dpi)) as u32;
+    1
+}
+
+fn is_menu_icon_active(icon_idx: usize, is_checked: bool) -> bool {
+    is_checked
+        || matches!(
+            icon_idx,
+            MENU_ICON_CLEAR_BASS_FILLED
+                | MENU_ICON_CODEC_FILLED
+                | MENU_ICON_MULTIPOINT_FILLED
+                | MENU_ICON_APO_FILLED
+                | MENU_ICON_AUTOSTART_FILLED
+                | MENU_ICON_DEBUG_FILLED
+                | MENU_ICON_TOUCH_SENSOR_FILLED
+                | MENU_ICON_IN_EAR_FILLED
+                | MENU_ICON_SPEAK_TO_CHAT_FILLED
+                | MENU_ICON_VOICE_FOCUS_FILLED
+        )
+}
+
+unsafe fn handle_owner_menu_draw_item(lparam: LPARAM) -> LRESULT {
+    let dis = lparam as *const DRAWITEMSTRUCT;
+    if dis.is_null() || (*dis).ctl_type != ODT_MENU {
+        return 0;
+    }
+    let data = (*dis).item_data as *const OwnerMenuItemData;
+    if data.is_null() {
+        return 0;
+    }
+    let orig_hdc = (*dis).hdc;
+    let rc = (*dis).rc_item;
+    let w = rc.right - rc.left;
+    let h = rc.bottom - rc.top;
+    if orig_hdc.is_null() || w <= 0 || h <= 0 || w > 2048 || h > 512 {
+        return 0;
+    }
+
+    let Some((hbm, bits)) = create_top_down_dib(orig_hdc, w, h) else {
+        return 0;
+    };
+    let mem_dc = CreateCompatibleDC(orig_hdc);
+    if mem_dc.is_null() {
+        DeleteObject(hbm);
+        return 0;
+    }
+
+    let pixels = std::slice::from_raw_parts_mut(bits, (w * h) as usize);
+    pixels.fill(0x0000_0000);
+    let old_bm = SelectObject(mem_dc, hbm);
+
+    let hwnd_menu = WindowFromDC(orig_hdc);
+    let dpi = if !hwnd_menu.is_null() {
+        FN_GET_DPI_FOR_WINDOW.map(|f| f(hwnd_menu)).unwrap_or(96).max(96)
+    } else {
+        96
+    };
+    let is_dark = is_system_dark_mode();
+    let meta = get_menu_item_meta((*data).hmenu, (*data).pos);
+
+    let is_selected = ((*dis).item_state & ODS_SELECTED) != 0;
+    let is_disabled = ((*dis).item_state & ODS_DISABLED_MASK) != 0
+        || meta.as_ref().is_some_and(|m| m.is_disabled);
+    let is_checked = ((*dis).item_state & ODS_CHECKED) != 0
+        || meta.as_ref().is_some_and(|m| m.is_checked);
+    let is_separator = meta.as_ref().map_or(h <= dp(14, dpi), |m| m.is_separator);
+
+    let mut exclude_native_arrow = false;
+    if is_separator {
+        let sep_col = if is_dark {
+            premul_bgra(255, 255, 255, 22)
+        } else {
+            premul_bgra(0, 0, 0, 20)
+        };
+        let pad_x = dp(4, dpi).max(0).min(w / 2);
+        let y_mid = h / 2;
+        if y_mid >= 0 && y_mid < h {
+            let row = (y_mid * w) as usize;
+            for x in pad_x..(w - pad_x) {
+                pixels[row + x as usize] = sep_col;
+            }
+        }
+    } else {
+        if is_selected && !is_disabled {
+            for y in 0..h {
+                let row = (y * w) as usize;
+                for x in 0..w {
+                    pixels[row + x as usize] = rounded_pill_bgra(x, y, w, h, dpi, is_dark);
+                }
+            }
+        }
+
+        let icon_sz = dp(MENU_ICON_SZ_DP, dpi).max(16);
+        let x0 = dp(MENU_ICON_X_DP, dpi);
+        let y0 = (h - icon_sz) / 2;
+
+        match (*data).icon {
+            OwnerMenuIcon::Static(icon_idx) => {
+                let active_accent = if is_menu_icon_active(icon_idx, is_checked) {
+                    Some(get_menu_accent_rgb(is_dark))
+                } else {
+                    None
+                };
+                if let Some(icon_px) = render_menu_icon_pixels_styled(
+                    icon_idx,
+                    is_dark,
+                    is_disabled,
+                    active_accent,
+                    icon_sz as usize,
+                ) {
+                    composite_icon_pixels(pixels, w, h, &icon_px, icon_sz as usize, x0, y0);
+                }
+            }
+            OwnerMenuIcon::None => {
+                if is_checked {
+                    let glyph_col = match (is_dark, is_disabled) {
+                        (true, false) => premul_bgra(255, 255, 255, 235),
+                        (true, true) => premul_bgra(138, 138, 138, 200),
+                        (false, false) => premul_bgra(0, 0, 0, 225),
+                        (false, true) => premul_bgra(128, 128, 128, 200),
+                    };
+                    let cx = x0 as f32 + icon_sz as f32 * 0.5;
+                    let cy = h as f32 * 0.5;
+                    let s = icon_sz as f32;
+                    if meta.as_ref().is_some_and(|m| m.is_radio) {
+                        draw_sdf_circle(pixels, w, h, cx, cy, (s * 0.16).max(2.0), glyph_col);
+                    } else {
+                        draw_sdf_two_segments(
+                            pixels,
+                            w,
+                            h,
+                            cx - 0.28 * s,
+                            cy + 0.02 * s,
+                            cx - 0.06 * s,
+                            cy + 0.24 * s,
+                            cx + 0.30 * s,
+                            cy - 0.22 * s,
+                            (0.065 * s).max(0.75),
+                            glyph_col,
+                        );
+                    }
+                }
+            }
+        }
+
+        let x_text = dp(MENU_ICON_X_DP, dpi) + icon_sz + dp(MENU_ICON_GAP_DP, dpi);
+        let has_sub = (*data).has_submenu || meta.as_ref().is_some_and(|m| m.has_submenu);
+        let right_reserve = dp(if has_sub { MENU_RIGHT_SUB_DP } else { MENU_RIGHT_DP }, dpi);
+        let text_right = (w - right_reserve).max(x_text + 8);
+        if let Some(ref m) = meta
+            && !m.text.is_empty()
+        {
+            let _ = render_dtt_menu_text(
+                hwnd_menu,
+                orig_hdc,
+                w,
+                h,
+                dpi,
+                x_text,
+                text_right,
+                &m.text,
+                is_dark,
+                is_selected && !is_disabled,
+                is_disabled,
+                pixels,
+            );
+        }
+
+        if has_sub {
+            exclude_native_arrow = true;
+            let scale = (dpi as f32 / 96.0).max(1.0);
+            let cx = (w - dp(14, dpi)) as f32;
+            let cy = h as f32 * 0.5;
+            let chev_col = match (is_dark, is_disabled) {
+                (true, false) => premul_bgra(255, 255, 255, 195),
+                (true, true) => premul_bgra(138, 138, 138, 140),
+                (false, false) => premul_bgra(0, 0, 0, 180),
+                (false, true) => premul_bgra(128, 128, 128, 140),
+            };
+            draw_sdf_two_segments(
+                pixels,
+                w,
+                h,
+                cx - 2.0 * scale,
+                cy - 4.0 * scale,
+                cx + 2.0 * scale,
+                cy,
+                cx - 2.0 * scale,
+                cy + 4.0 * scale,
+                (0.65 * scale).max(0.65),
+                chev_col,
+            );
+        }
+    }
+
+    BitBlt(orig_hdc, rc.left, rc.top, w, h, mem_dc, 0, 0, SRCCOPY);
+    if exclude_native_arrow {
+        ExcludeClipRect(
+            orig_hdc,
+            (rc.right - dp(12, dpi)).max(rc.left),
+            rc.top,
+            rc.right,
+            rc.bottom,
+        );
+    }
+    SelectObject(mem_dc, old_bm);
+    DeleteDC(mem_dc);
+    DeleteObject(hbm);
+    1
+}
+
+unsafe fn trigger_window_nc_rendering(hwnd: HWND) {
+    DefWindowProcW(hwnd, WM_NCACTIVATE, 1, 0);
+    SetWindowPos(
+        hwnd,
+        null_mut(),
+        0,
+        0,
+        0,
+        0,
+        SWP_NOMOVE | SWP_NOSIZE | SWP_NOZORDER | SWP_NOOWNERZORDER | SWP_DRAWFRAME | SWP_NOACTIVATE,
+    );
+}
+
+unsafe fn hide_menu_sys_shadow(hwnd: HWND) {
+    let next_hwnd = GetWindow(hwnd, GW_HWNDNEXT);
+    if next_hwnd.is_null() {
+        return;
+    }
+    let mut class_buf = [0u16; 16];
+    let len = GetClassNameW(next_hwnd, class_buf.as_mut_ptr(), class_buf.len() as i32);
+    if len == 9 {
+        let target: [u16; 9] = [
+            b'S' as u16, b'y' as u16, b's' as u16, b'S' as u16, b'h' as u16, b'a' as u16,
+            b'd' as u16, b'o' as u16, b'w' as u16,
+        ];
+        if class_buf[..9] == target {
+            ShowWindow(next_hwnd, SW_HIDE);
+        }
+    }
+}
+
+unsafe extern "system" fn menu_subclass_proc(
+    hwnd: HWND,
+    u_msg: u32,
+    wparam: WPARAM,
+    lparam: LPARAM,
+    u_id_subclass: usize,
+    _dw_ref_data: usize,
+) -> LRESULT {
+    let call_default = |h: HWND, m: u32, w: WPARAM, l: LPARAM| -> LRESULT {
+        if let Some(def_proc) = FN_DEF_SUBCLASS_PROC {
+            def_proc(h, m, w, l)
+        } else {
+            DefWindowProcW(h, m, w, l)
+        }
+    };
+
+    match u_msg {
+        WM_CREATE => {
+            if !ACTIVE_MENU_HWNDS.contains(&hwnd) {
+                ACTIVE_MENU_HWNDS.push(hwnd);
+            }
+            let is_dark = is_system_dark_mode();
+            if let Some(allow_window) = FN_ALLOW_DARK_MODE_WINDOW {
+                allow_window(hwnd, if is_dark { 1 } else { 0 });
+            }
+            set_dwm_dark_mode(hwnd, is_dark);
+            call_default(hwnd, u_msg, wparam, lparam)
+        }
+        MN_SIZEWINDOW => {
+            let res = call_default(hwnd, u_msg, wparam, lparam);
+            apply_menu_mica_alt(hwnd);
+            res
+        }
+        WM_WINDOWPOSCHANGED => {
+            let res = call_default(hwnd, u_msg, wparam, lparam);
+            let wp = lparam as *const WINDOWPOS;
+            if !wp.is_null() && ((*wp).flags & SWP_SHOWWINDOW) != 0 {
+                hide_menu_sys_shadow(hwnd);
+                trigger_window_nc_rendering(hwnd);
+            }
+            res
+        }
+        WM_NCPAINT => {
+            clear_menu_nc_frame(hwnd);
+            0
+        }
+        WM_UAHNCPAINTMENUPOPUP => {
+            clear_menu_nc_frame(hwnd);
+            1
+        }
+        WM_PRINT => {
+            let res = call_default(hwnd, u_msg, wparam, lparam);
+            clear_menu_nc_frame_hdc(hwnd, wparam as HDC);
+            res
+        }
+        WM_ERASEBKGND => {
+            let hdc = wparam as HDC;
+            if !hdc.is_null() {
+                let mut rc: RECT = std::mem::zeroed();
+                GetClientRect(hwnd, &mut rc);
+                fill_menu_rect_bgra(hdc, &rc, 0x0000_0000);
+            }
+            1
+        }
+        WM_UAHDRAWMENU => {
+            let res = call_default(hwnd, u_msg, wparam, lparam);
+            let um = lparam as *const UahMenu;
+            if !um.is_null() && !(*um).hdc.is_null() {
+                let mut rc: RECT = std::mem::zeroed();
+                GetClientRect(hwnd, &mut rc);
+                fill_menu_rect_bgra((*um).hdc, &rc, 0x0000_0000);
+            }
+            res
+        }
+        WM_NCDESTROY => {
+            ACTIVE_MENU_HWNDS.retain(|&h| h != hwnd);
+            if let Some(rem_subclass) = FN_REMOVE_WINDOW_SUBCLASS {
+                rem_subclass(hwnd, menu_subclass_proc, u_id_subclass);
+            }
+            DefWindowProcW(hwnd, u_msg, wparam, lparam)
+        }
+        _ => call_default(hwnd, u_msg, wparam, lparam),
+    }
+}
+
+pub unsafe fn apply_menu_mica_alt(hwnd: HWND) {
+    let is_dark = is_system_dark_mode();
+    if let Some(allow_window) = FN_ALLOW_DARK_MODE_WINDOW {
+        allow_window(hwnd, if is_dark { 1 } else { 0 });
+    }
+    set_dwm_dark_mode(hwnd, is_dark);
+
+    if let Some(blur_behind) = FN_DWM_ENABLE_BLUR_BEHIND_WINDOW {
+        let rgn = CreateRectRgn(0, 0, -1, -1);
+        let bb = DWM_BLURBEHIND {
+            dwFlags: DWM_BB_ENABLE | DWM_BB_BLURREGION | DWM_BB_TRANSITIONONMAXIMIZED,
+            fEnable: 1,
+            hRgnBlur: rgn,
+            fTransitionOnMaximized: 0,
+        };
+        let _ = blur_behind(hwnd, &bb);
+        if !rgn.is_null() {
+            DeleteObject(rgn);
+        }
+    }
+
+    if let Some(extend_frame) = FN_DWM_EXTEND_FRAME_INTO_CLIENT_AREA {
+        let margins = MARGINS {
+            cxLeftWidth: -1,
+            cxRightWidth: -1,
+            cyTopHeight: -1,
+            cyBottomHeight: -1,
+        };
+        let _ = extend_frame(hwnd, &margins);
+    }
+
+    if let Some(dwm_func) = FN_DWM_SET_WINDOW_ATTRIBUTE {
+        let corner_pref: u32 = DWMWCP_ROUND;
+        let _ = dwm_func(
+            hwnd,
+            DWMWA_WINDOW_CORNER_PREFERENCE,
+            &corner_pref as *const _ as *const std::ffi::c_void,
+            size_of::<u32>() as u32,
+        );
+
+        let border_none: u32 = DWMWA_COLOR_NONE;
+        let _ = dwm_func(
+            hwnd,
+            DWMWA_BORDER_COLOR,
+            &border_none as *const _ as *const std::ffi::c_void,
+            size_of::<u32>() as u32,
+        );
+
+        let backdrop_type: u32 = DWMSBT_TRANSIENTWINDOW;
+        let _ = dwm_func(
+            hwnd,
+            DWMWA_SYSTEMBACKDROP_TYPE,
+            &backdrop_type as *const _ as *const std::ffi::c_void,
+            size_of::<u32>() as u32,
+        );
+    }
+
+    if let Some(set_wca) = FN_SET_WINDOW_COMPOSITION_ATTRIBUTE {
+        let accent = ACCENT_POLICY {
+            AccentState: 0,
+            AccentFlags: 0,
+            GradientColor: 0,
+            AnimationId: 0,
+        };
+        let data = WINDOWCOMPOSITIONATTRIBUTEDATA {
+            Attribute: WCA_ACCENT_POLICY,
+            Data: &accent as *const _ as *const std::ffi::c_void,
+            SizeOfData: size_of::<ACCENT_POLICY>(),
+        };
+        let _ = set_wca(hwnd, &data);
+    }
+
+    if let Some(transition_owned) = FN_DWM_TRANSITION_OWNED_WINDOW {
+        let _ = transition_owned(hwnd, 1);
+    }
+
+    trigger_window_nc_rendering(hwnd);
+}
+
+unsafe extern "system" fn menu_cbt_hook_proc(code: i32, wparam: WPARAM, lparam: LPARAM) -> LRESULT {
+    if code < 0 {
+        return CallNextHookEx(MENU_CBT_HOOK, code, wparam, lparam);
+    }
+    if code == HCBT_CREATEWND as i32 {
+        let hwnd = wparam as HWND;
+        let mut class_buf = [0u16; 16];
+        let len = GetClassNameW(hwnd, class_buf.as_mut_ptr(), class_buf.len() as i32);
+        if len == 6
+            && class_buf[0] == b'#' as u16
+            && class_buf[1] == b'3' as u16
+            && class_buf[2] == b'2' as u16
+            && class_buf[3] == b'7' as u16
+            && class_buf[4] == b'6' as u16
+            && class_buf[5] == b'8' as u16
+        {
+            if let Some(set_subclass) = FN_SET_WINDOW_SUBCLASS {
+                set_subclass(hwnd, menu_subclass_proc, SUBCLASS_ID_MENU, 0);
+            }
+        }
+    }
+    CallNextHookEx(MENU_CBT_HOOK, code, wparam, lparam)
+}
+
+unsafe fn install_menu_cbt_hook() {
+    if CBT_HOOK_REFCOUNT == 0 {
+        MENU_CBT_HOOK = SetWindowsHookExW(
+            WH_CBT,
+            Some(menu_cbt_hook_proc),
+            null_mut(),
+            GetCurrentThreadId(),
+        );
+    }
+    CBT_HOOK_REFCOUNT += 1;
+}
+
+unsafe fn uninstall_menu_cbt_hook() {
+    if CBT_HOOK_REFCOUNT > 0 {
+        CBT_HOOK_REFCOUNT -= 1;
+        if CBT_HOOK_REFCOUNT == 0 && !MENU_CBT_HOOK.is_null() {
+            UnhookWindowsHookEx(MENU_CBT_HOOK);
+            MENU_CBT_HOOK = null_mut();
+        }
+    }
+}
+
+pub struct CbtMenuHookGuard;
+
+impl CbtMenuHookGuard {
+    pub unsafe fn enter() -> Self {
+        install_menu_cbt_hook();
+        CbtMenuHookGuard
+    }
+}
+
+impl Drop for CbtMenuHookGuard {
+    fn drop(&mut self) {
+        unsafe {
+            uninstall_menu_cbt_hook();
+        }
+    }
+}
+
 pub unsafe fn is_system_dark_mode() -> bool {
     let mut hkey: HKEY = null_mut();
     let subkey = to_wide("Software\\Microsoft\\Windows\\CurrentVersion\\Themes\\Personalize");
@@ -180,6 +1517,35 @@ pub unsafe fn is_system_dark_mode() -> bool {
         }
     }
     false
+}
+
+/// Reads Windows UI accent tone from `AccentPalette` (`Light2` dark / `Dark1` light).
+pub unsafe fn get_menu_accent_rgb(is_dark: bool) -> (u8, u8, u8) {
+    let mut hkey: HKEY = null_mut();
+    let subkey = to_wide("Software\\Microsoft\\Windows\\CurrentVersion\\Explorer\\Accent");
+    if RegOpenKeyExW(HKEY_CURRENT_USER, subkey.as_ptr(), 0, KEY_READ, &mut hkey) == 0 {
+        let mut buf = [0u8; 32];
+        let mut size = buf.len() as u32;
+        let val_name = to_wide("AccentPalette");
+        let res = RegQueryValueExW(
+            hkey,
+            val_name.as_ptr(),
+            null_mut(),
+            null_mut(),
+            buf.as_mut_ptr(),
+            &mut size,
+        );
+        RegCloseKey(hkey);
+        if res == 0 && size >= 20 {
+            let off = if is_dark { 4 } else { 16 };
+            return (buf[off], buf[off + 1], buf[off + 2]);
+        }
+    }
+    if is_dark {
+        (96, 205, 255)
+    } else {
+        (0, 95, 184)
+    }
 }
 
 pub unsafe fn get_system_ui_fonts() -> (HFONT, HFONT) {
@@ -323,6 +1689,7 @@ static mut GLOBAL_MANAGER: Option<Arc<DeviceManager>> = None;
 static mut GLOBAL_HWND: HWND = null_mut();
 static mut PREV_ICON: HICON = null_mut();
 static mut LAST_CONNECTED: bool = false;
+static mut ACTIVE_MENU: HMENU = null_mut();
 
 pub fn get_app_data_dir() -> std::path::PathBuf {
     let base = std::env::var_os("LOCALAPPDATA")
@@ -390,7 +1757,7 @@ pub fn toggle_run_on_startup() -> bool {
             false
         } else {
             let app_dir = get_app_data_dir();
-            let target_exe = app_dir.join("connect-tray.exe");
+            let target_exe = app_dir.join("connectTray.exe");
 
             if let Ok(cur_exe) = std::env::current_exe() {
                 if cur_exe != target_exe {
@@ -557,13 +1924,12 @@ pub unsafe extern "system" fn window_proc(
         }
         WM_STATE_UPDATED => {
             if let Some(ref manager) = GLOBAL_MANAGER {
-                let connected = {
-                    let s = manager.state.lock().unwrap();
-                    s.connected
-                };
-                if connected != LAST_CONNECTED {
-                    LAST_CONNECTED = connected;
+                let s = manager.state.lock().unwrap().clone();
+                if s.connected != LAST_CONNECTED {
+                    LAST_CONNECTED = s.connected;
                     EndMenu();
+                } else if !ACTIVE_MENU.is_null() {
+                    update_active_menu_in_place(ACTIVE_MENU, &s);
                 }
             }
             update_tray_icon(hwnd);
@@ -575,6 +1941,8 @@ pub unsafe extern "system" fn window_proc(
             update_tray_icon(hwnd);
             0
         }
+        WM_MEASUREITEM => handle_owner_menu_measure_item(hwnd, lparam),
+        WM_DRAWITEM => handle_owner_menu_draw_item(lparam),
         WM_COMMAND => {
             let cmd_id = wparam as usize;
             handle_menu_command(hwnd, cmd_id);
@@ -608,10 +1976,14 @@ pub unsafe extern "system" fn window_proc(
                             let disc_label = format!("disconnect {}", d.name);
                             AppendMenuW(h_context, MF_STRING, ID_POPUP_DISCONNECT, to_wide(&disc_label).as_ptr());
 
+                            let mut ctx_store = Vec::new();
+                            prepare_fluent_owner_draw_menu(h_context, &[], &mut ctx_store);
+
                             let mut pt = POINT { x: 0, y: 0 };
                             GetCursorPos(&mut pt);
                             SetForegroundWindow(hwnd);
 
+                            let _hook_guard = CbtMenuHookGuard::enter();
                             let action = TrackPopupMenuEx(
                                 h_context,
                                 TPM_RIGHTBUTTON | TPM_RETURNCMD | TPM_RECURSE,
@@ -620,6 +1992,7 @@ pub unsafe extern "system" fn window_proc(
                                 hwnd,
                                 null_mut(),
                             ) as usize;
+                            drop(_hook_guard);
 
                             DestroyMenu(h_context);
                             log_trace(&format!("WM_MENURBUTTONUP: action={}", action));
@@ -776,24 +2149,233 @@ unsafe fn update_tray_icon(hwnd: HWND) {
     }
 }
 
-unsafe fn append_footer_menu_items(h_menu: HMENU) {
-    let autostart_check = if is_run_on_startup() { MF_CHECKED } else { MF_UNCHECKED };
+unsafe fn attach_owner_icon(
+    target_menu: HMENU,
+    icon: OwnerMenuIcon,
+    menu_icons: &mut Vec<(usize, u32, OwnerMenuIcon)>,
+) {
+    if target_menu.is_null() {
+        return;
+    }
+    let count = GetMenuItemCount(target_menu);
+    if count > 0 {
+        menu_icons.push((target_menu as usize, (count - 1) as u32, icon));
+    }
+}
+
+unsafe fn attach_icon(
+    target_menu: HMENU,
+    icon_idx: usize,
+    menu_icons: &mut Vec<(usize, u32, OwnerMenuIcon)>,
+) {
+    attach_owner_icon(target_menu, OwnerMenuIcon::Static(icon_idx), menu_icons);
+}
+
+unsafe fn append_footer_menu_items(
+    h_menu: HMENU,
+    menu_icons: &mut Vec<(usize, u32, OwnerMenuIcon)>,
+) {
+    let autostart_enabled = is_run_on_startup();
+    let autostart_check = if autostart_enabled { MF_CHECKED } else { MF_UNCHECKED };
+    let autostart_icon = if autostart_enabled {
+        MENU_ICON_AUTOSTART_FILLED
+    } else {
+        MENU_ICON_AUTOSTART
+    };
     AppendMenuW(h_menu, MF_STRING | autostart_check, ID_STARTUP_TOGGLE, to_wide("run on start-up").as_ptr());
+    attach_icon(h_menu, autostart_icon, menu_icons);
 
     let h_other = CreatePopupMenu();
     AppendMenuW(h_other, MF_STRING, ID_ABOUT, to_wide("about").as_ptr());
+    attach_icon(h_other, MENU_ICON_ABOUT, menu_icons);
+
     AppendMenuW(h_other, MF_STRING, ID_SOURCE_CODE, to_wide("source code").as_ptr());
+    attach_icon(h_other, MENU_ICON_SOURCE, menu_icons);
+
     AppendMenuW(h_other, MF_SEPARATOR, 0, null_mut());
-    let debug_flag = if is_debug_logging() { MF_CHECKED } else { MF_UNCHECKED };
+    let debug_enabled = is_debug_logging();
+    let debug_flag = if debug_enabled { MF_CHECKED } else { MF_UNCHECKED };
+    let debug_icon = if debug_enabled {
+        MENU_ICON_DEBUG_FILLED
+    } else {
+        MENU_ICON_DEBUG
+    };
     AppendMenuW(h_other, MF_STRING | debug_flag, ID_DEBUG_TOGGLE, to_wide("debug logging").as_ptr());
+    attach_icon(h_other, debug_icon, menu_icons);
+
     AppendMenuW(h_other, MF_STRING, ID_OPEN_LOGS, to_wide("open logs folder").as_ptr());
+    attach_icon(h_other, MENU_ICON_LOGS, menu_icons);
+
     AppendMenuW(h_other, MF_SEPARATOR, 0, null_mut());
     AppendMenuW(h_other, MF_STRING, ID_RESTART, to_wide("restart").as_ptr());
-    AppendMenuW(h_other, MF_STRING, ID_UNINSTALL, to_wide("uninstall").as_ptr());
+    attach_icon(h_other, MENU_ICON_RESTART, menu_icons);
 
-    AppendMenuW(h_menu, MF_POPUP, h_other as usize, to_wide("other ›").as_ptr());
+    AppendMenuW(h_other, MF_STRING, ID_UNINSTALL, to_wide("uninstall").as_ptr());
+    attach_icon(h_other, MENU_ICON_UNINSTALL, menu_icons);
+
+    AppendMenuW(h_menu, MF_POPUP, h_other as usize, to_wide("other").as_ptr());
+    attach_icon(h_menu, MENU_ICON_OTHER, menu_icons);
+
     AppendMenuW(h_menu, MF_SEPARATOR, 0, null_mut());
     AppendMenuW(h_menu, MF_STRING, ID_EXIT, to_wide("quit").as_ptr());
+    attach_icon(h_menu, MENU_ICON_QUIT, menu_icons);
+}
+
+unsafe fn set_menu_item_text(h_menu: HMENU, item_id: usize, text: &str) {
+    let wide_text = to_wide(text);
+    let mut mii = std::mem::zeroed::<MENUITEMINFOW>();
+    mii.cbSize = std::mem::size_of::<MENUITEMINFOW>() as u32;
+    mii.fMask = MIIM_STRING;
+    mii.dwTypeData = wide_text.as_ptr() as *mut u16;
+    mii.cch = wide_text.len().saturating_sub(1) as u32;
+    SetMenuItemInfoW(h_menu, item_id as u32, 0, &mii);
+}
+
+unsafe fn update_active_menu_in_place(h_menu: HMENU, state: &crate::state::DeviceState) {
+    log_trace("update_active_menu_in_place: updating open menu items");
+
+    if state.connected {
+        // 1. Status & Header
+        set_menu_item_text(h_menu, ID_HEADER_STATUS, "status: connected");
+
+        // 2. Battery section
+        match &state.battery_topology {
+            Some(BatteryTopology::Tws { left, right, case }) => {
+                let left_str = format!("left: {}%{}", left.level, if left.charging { " ⚡" } else { "" });
+                set_menu_item_text(h_menu, ID_BAT_LEFT, &left_str);
+
+                let right_str = format!("right: {}%{}", right.level, if right.charging { " ⚡" } else { "" });
+                set_menu_item_text(h_menu, ID_BAT_RIGHT, &right_str);
+
+                if let Some(c) = case {
+                    let case_str = format!("case: {}%{}", c.level, if c.charging { " ⚡" } else { "" });
+                    set_menu_item_text(h_menu, ID_BAT_CASE, &case_str);
+                }
+            }
+            _ => {
+                let bat_text = if let Some(bat) = state.battery {
+                    format!("battery: {}%{}", bat.level, if bat.charging { " ⚡" } else { "" })
+                } else {
+                    "battery: --%".to_string()
+                };
+                set_menu_item_text(h_menu, ID_BAT_SINGLE, &bat_text);
+            }
+        }
+
+        // 3. ANC mode radio checkmarks
+        let cur_anc = state.anc_mode.unwrap_or(AncMode::NoiseCanceling);
+        let (is_asm, cur_lvl, cur_voice) = match cur_anc {
+            AncMode::AmbientSound { level, voice } => (true, level, voice),
+            _ => (false, 20, false),
+        };
+        let checked_anc_id = match cur_anc {
+            AncMode::NoiseCanceling => ID_ANC_NC,
+            AncMode::AmbientSound { .. } => ID_ANC_ASM,
+            AncMode::Off => ID_ANC_OFF,
+        };
+        CheckMenuRadioItem(
+            h_menu,
+            ID_ANC_NC as u32,
+            ID_ANC_OFF as u32,
+            checked_anc_id as u32,
+            MF_BYCOMMAND,
+        );
+
+        // Voice focus checkmark
+        let voice_check = if is_asm && cur_voice { MF_CHECKED } else { MF_UNCHECKED };
+        CheckMenuItem(h_menu, ID_ASM_VOICE_FOCUS as u32, MF_BYCOMMAND | voice_check);
+        let voice_icon = if cur_voice { MENU_ICON_VOICE_FOCUS_FILLED } else { MENU_ICON_VOICE_FOCUS };
+        update_owner_item_icon(h_menu, ID_ASM_VOICE_FOCUS, OwnerMenuIcon::Static(voice_icon));
+
+        // ASM level checkmarks
+        if is_asm {
+            let asm_levels = [
+                (20, ID_ASM_LEVEL_20),
+                (15, ID_ASM_LEVEL_15),
+                (10, ID_ASM_LEVEL_10),
+                (5, ID_ASM_LEVEL_5),
+                (1, ID_ASM_LEVEL_1),
+            ];
+            for (lvl, id) in asm_levels {
+                let chk = if cur_lvl == lvl { MF_CHECKED } else { MF_UNCHECKED };
+                CheckMenuItem(h_menu, id as u32, MF_BYCOMMAND | chk);
+            }
+        }
+
+        // 4. EQ Presets
+        let cur_preset = state.eq_info.as_ref().map(|e| e.preset).unwrap_or(EqPreset::Off);
+        let eq_id = match cur_preset {
+            EqPreset::Off => Some(ID_EQ_OFF),
+            EqPreset::BassBoost => Some(ID_EQ_BASS_BOOST),
+            EqPreset::TrebleBoost => Some(ID_EQ_TREBLE_BOOST),
+            EqPreset::Vocal => Some(ID_EQ_VOCAL),
+            EqPreset::Speech => Some(ID_EQ_SPEECH),
+            EqPreset::Relaxed => Some(ID_EQ_RELAXED),
+            EqPreset::Bright => Some(ID_EQ_BRIGHT),
+            EqPreset::Manual => Some(ID_EQ_MANUAL),
+            _ => None,
+        };
+        if let Some(id) = eq_id {
+            CheckMenuRadioItem(
+                h_menu,
+                ID_EQ_OFF as u32,
+                ID_EQ_MANUAL as u32,
+                id as u32,
+                MF_BYCOMMAND,
+            );
+        }
+
+        // 5. Clear Bass
+        if let Some(ref eq) = state.eq_info {
+            let cb_val = eq.clear_bass.clamp(-10, 10);
+            let cb_id = ID_CLEAR_BASS_BASE + (cb_val + 10) as usize;
+            CheckMenuRadioItem(
+                h_menu,
+                ID_CLEAR_BASS_BASE as u32,
+                (ID_CLEAR_BASS_BASE + 20) as u32,
+                cb_id as u32,
+                MF_BYCOMMAND,
+            );
+        }
+
+        // 6. Audio Connection Mode
+        if let Some(cm) = state.capabilities.connection_mode {
+            let cm_id = match cm {
+                ConnectionMode::PriorityOnSoundQuality => ID_CONN_SOUND_QUALITY,
+                ConnectionMode::PriorityOnStableConnection => ID_CONN_STABLE,
+            };
+            CheckMenuRadioItem(
+                h_menu,
+                ID_CONN_SOUND_QUALITY as u32,
+                ID_CONN_STABLE as u32,
+                cm_id as u32,
+                MF_BYCOMMAND,
+            );
+        }
+
+        // 7. Multipoint Enabled Toggle
+        if state.capabilities.has_multipoint {
+            let mp_check = if state.capabilities.multipoint_enabled {
+                MF_CHECKED
+            } else {
+                MF_UNCHECKED
+            };
+            CheckMenuItem(
+                h_menu,
+                ID_MULTIPOINT_TOGGLE as u32,
+                MF_BYCOMMAND | mp_check,
+            );
+        }
+    } else {
+        // Disconnected or connecting state
+        let status_str = if state.connecting {
+            "status: connecting..."
+        } else {
+            "status: disconnected"
+        };
+        set_menu_item_text(h_menu, ID_HEADER_STATUS, status_str);
+    }
+    invalidate_open_menus();
 }
 
 unsafe fn show_tray_menu(hwnd: HWND) {
@@ -813,10 +2395,19 @@ unsafe fn show_tray_menu(hwnd: HWND) {
         return;
     }
 
+    let mut menu_icons: Vec<(usize, u32, OwnerMenuIcon)> = Vec::new();
+
+    let dev_icon_idx = if state.capabilities.has_dual_battery {
+        MENU_ICON_DEV_WF
+    } else {
+        MENU_ICON_DEV_WH
+    };
+
     if state.connected {
         // 1. Header: Status & Device
         let status_str = "status: connected";
         AppendMenuW(h_menu, MF_STRING | MF_GRAYED | MF_DISABLED, ID_HEADER_STATUS, to_wide(status_str).as_ptr());
+
         if state.capabilities.paired_headsets.len() > 1 {
             let h_dev_menu = CreatePopupMenu();
             for (idx, dev) in state.capabilities.paired_headsets.iter().enumerate() {
@@ -826,12 +2417,15 @@ unsafe fn show_tray_menu(hwnd: HWND) {
                 let label = format!("{}{}", dev.name, tag);
                 let item_id = ID_HEADSET_BASE + idx;
                 AppendMenuW(h_dev_menu, MF_STRING | check, item_id, to_wide(&label).as_ptr());
+                attach_icon(h_dev_menu, dev_icon_idx, &mut menu_icons);
             }
             let dev_label = format!("device: {}", state.device_name);
             AppendMenuW(h_menu, MF_POPUP, h_dev_menu as usize, to_wide(&dev_label).as_ptr());
+            attach_icon(h_menu, dev_icon_idx, &mut menu_icons);
         } else {
             let dev_str = format!("device: {}", state.device_name);
             AppendMenuW(h_menu, MF_STRING | MF_GRAYED | MF_DISABLED, ID_HEADER_DEV, to_wide(&dev_str).as_ptr());
+            attach_icon(h_menu, dev_icon_idx, &mut menu_icons);
         }
 
         // Separator
@@ -887,12 +2481,11 @@ unsafe fn show_tray_menu(hwnd: HWND) {
 
         let anc_label = match cur_anc {
             AncMode::NoiseCanceling => "anc: noise canceling".to_string(),
-            AncMode::AmbientSound { level, voice } => {
-                format!("anc: ambient sound (lvl {}{})", level, if voice { ", voice" } else { "" })
-            }
+            AncMode::AmbientSound { .. } => "anc: ambient sound".to_string(),
             AncMode::Off => "anc: off".to_string(),
         };
         AppendMenuW(h_menu, MF_POPUP, h_anc_menu as usize, to_wide(&anc_label).as_ptr());
+        attach_icon(h_menu, MENU_ICON_ANC, &mut menu_icons);
 
         // Ambient Sound Controls (Progressive disclosure: only rendered when in Ambient Sound mode)
         if is_asm {
@@ -912,7 +2505,9 @@ unsafe fn show_tray_menu(hwnd: HWND) {
             AppendMenuW(h_menu, MF_POPUP, h_asm_lvl_menu as usize, to_wide(&asm_lvl_label).as_ptr());
 
             let voice_check = if cur_voice { MF_CHECKED } else { MF_UNCHECKED };
+            let voice_icon = if cur_voice { MENU_ICON_VOICE_FOCUS_FILLED } else { MENU_ICON_VOICE_FOCUS };
             AppendMenuW(h_menu, MF_STRING | voice_check, ID_ASM_VOICE_FOCUS, to_wide("focus on voice").as_ptr());
+            attach_icon(h_menu, voice_icon, &mut menu_icons);
         }
 
         // 5. Equalizer Submenu
@@ -942,6 +2537,7 @@ unsafe fn show_tray_menu(hwnd: HWND) {
 
         let eq_label = format!("equalizer: {}", cur_preset.display_name());
         AppendMenuW(h_menu, MF_POPUP, h_eq_menu as usize, to_wide(&eq_label).as_ptr());
+        attach_icon(h_menu, MENU_ICON_EQ, &mut menu_icons);
 
         // Clear Bass Submenu
         let h_cb_menu = CreatePopupMenu();
@@ -963,12 +2559,15 @@ unsafe fn show_tray_menu(hwnd: HWND) {
         } else {
             format!("clear bass: {}", cur_cb)
         };
+        let cb_icon = if cur_cb > 0 { MENU_ICON_CLEAR_BASS_FILLED } else { MENU_ICON_CLEAR_BASS };
         AppendMenuW(h_menu, MF_POPUP, h_cb_menu as usize, to_wide(&cb_label).as_ptr());
+        attach_icon(h_menu, cb_icon, &mut menu_icons);
 
         // 6. Audio Quality (Codec & Connection Mode)
         if let Some(ref codec) = state.capabilities.codec {
             let codec_str = format!("audio quality: {}", codec);
             AppendMenuW(h_menu, MF_STRING | MF_GRAYED | MF_DISABLED, ID_CODEC, to_wide(&codec_str).as_ptr());
+            attach_icon(h_menu, MENU_ICON_CODEC_FILLED, &mut menu_icons);
         }
 
         if state.capabilities.has_connection_mode {
@@ -979,7 +2578,13 @@ unsafe fn show_tray_menu(hwnd: HWND) {
             AppendMenuW(h_cm_menu, MF_STRING | sq_check, ID_CONN_SOUND_QUALITY, to_wide("priority on sound quality").as_ptr());
             AppendMenuW(h_cm_menu, MF_STRING | sc_check, ID_CONN_STABLE, to_wide("priority on stable connection").as_ptr());
             let cm_label = format!("connection mode: {}", cur_cm.display_name());
+            let cm_icon = if cur_cm == ConnectionMode::PriorityOnSoundQuality {
+                MENU_ICON_CODEC_FILLED
+            } else {
+                MENU_ICON_CODEC
+            };
             AppendMenuW(h_menu, MF_POPUP, h_cm_menu as usize, to_wide(&cm_label).as_ptr());
+            attach_icon(h_menu, cm_icon, &mut menu_icons);
         }
 
         // 7. Capability Submenus & Toggles
@@ -987,6 +2592,7 @@ unsafe fn show_tray_menu(hwnd: HWND) {
             let h_mp_menu = CreatePopupMenu();
             let mp_enabled = state.capabilities.multipoint_enabled;
             let mp_check = if mp_enabled { MF_CHECKED } else { MF_UNCHECKED };
+            let mp_inner_icon = if mp_enabled { MENU_ICON_MULTIPOINT_FILLED } else { MENU_ICON_MULTIPOINT };
 
             AppendMenuW(
                 h_mp_menu,
@@ -994,6 +2600,7 @@ unsafe fn show_tray_menu(hwnd: HWND) {
                 ID_MULTIPOINT_TOGGLE,
                 to_wide("connect to 2 devices simultaneously").as_ptr(),
             );
+            attach_icon(h_mp_menu, mp_inner_icon, &mut menu_icons);
 
             if mp_enabled {
                 AppendMenuW(h_mp_menu, MF_SEPARATOR, 0, null_mut());
@@ -1078,31 +2685,67 @@ unsafe fn show_tray_menu(hwnd: HWND) {
                 h_mp_menu as usize,
                 to_wide(&mp_label).as_ptr(),
             );
+            let mp_top_icon = if mp_enabled {
+                MENU_ICON_MULTIPOINT_FILLED
+            } else {
+                MENU_ICON_MULTIPOINT
+            };
+            attach_icon(h_menu, mp_top_icon, &mut menu_icons);
         }
 
         if state.capabilities.has_dsee {
             let dsee_check = if state.capabilities.dsee_enabled { MF_CHECKED } else { MF_UNCHECKED };
+            let dsee_icon = if state.capabilities.dsee_enabled {
+                MENU_ICON_CODEC_FILLED
+            } else {
+                MENU_ICON_CODEC
+            };
             AppendMenuW(h_menu, MF_STRING | dsee_check, ID_DSEE_TOGGLE, to_wide("dsee").as_ptr());
+            attach_icon(h_menu, dsee_icon, &mut menu_icons);
         }
 
         if state.capabilities.has_voice_guidance {
             let vg_check = if state.capabilities.voice_guidance_enabled { MF_CHECKED } else { MF_UNCHECKED };
+            let vg_icon = if state.capabilities.voice_guidance_enabled {
+                MENU_ICON_SPEAK_TO_CHAT_FILLED
+            } else {
+                MENU_ICON_SPEAK_TO_CHAT
+            };
             AppendMenuW(h_menu, MF_STRING | vg_check, ID_VOICE_GUIDANCE_TOGGLE, to_wide("voice guidance").as_ptr());
+            attach_icon(h_menu, vg_icon, &mut menu_icons);
         }
 
         if state.capabilities.has_touch_sensor {
             let ts_check = if state.capabilities.touch_sensor_enabled { MF_CHECKED } else { MF_UNCHECKED };
+            let ts_icon = if state.capabilities.touch_sensor_enabled {
+                MENU_ICON_TOUCH_SENSOR_FILLED
+            } else {
+                MENU_ICON_TOUCH_SENSOR
+            };
             AppendMenuW(h_menu, MF_STRING | ts_check, ID_TOUCH_SENSOR_TOGGLE, to_wide("touch sensor control").as_ptr());
+            attach_icon(h_menu, ts_icon, &mut menu_icons);
         }
 
         if state.capabilities.has_in_ear_detection {
             let ws_check = if state.capabilities.in_ear_detection_enabled { MF_CHECKED } else { MF_UNCHECKED };
+            let ws_icon = if state.capabilities.in_ear_detection_enabled {
+                MENU_ICON_IN_EAR_FILLED
+            } else {
+                MENU_ICON_IN_EAR
+            };
             AppendMenuW(h_menu, MF_STRING | ws_check, ID_WEARING_SENSOR_TOGGLE, to_wide("in-ear detection").as_ptr());
+            attach_icon(h_menu, ws_icon, &mut menu_icons);
         }
 
         if state.capabilities.has_speak_to_chat {
             let stc_check = if state.capabilities.speak_to_chat_enabled { MF_CHECKED } else { MF_UNCHECKED };
+            let stc_icon = if state.capabilities.speak_to_chat_enabled {
+                MENU_ICON_SPEAK_TO_CHAT_FILLED
+            } else {
+                MENU_ICON_SPEAK_TO_CHAT
+            };
             AppendMenuW(h_menu, MF_STRING | stc_check, ID_SPEAK_TO_CHAT_TOGGLE, to_wide("speak-to-chat").as_ptr());
+            attach_icon(h_menu, stc_icon, &mut menu_icons);
         }
 
         if state.capabilities.has_auto_power_off {
@@ -1121,7 +2764,13 @@ unsafe fn show_tray_menu(hwnd: HWND) {
 
             let apo_cur_name = APO_NAMES.get(cur_apo).unwrap_or(&"unknown");
             let apo_label = format!("auto power off: {}", apo_cur_name);
+            let apo_icon = if cur_apo > 0 {
+                MENU_ICON_APO_FILLED
+            } else {
+                MENU_ICON_APO
+            };
             AppendMenuW(h_menu, MF_POPUP, h_apo_menu as usize, to_wide(&apo_label).as_ptr());
+            attach_icon(h_menu, apo_icon, &mut menu_icons);
         }
 
         // Separator
@@ -1129,7 +2778,8 @@ unsafe fn show_tray_menu(hwnd: HWND) {
 
         // 8. Refresh & Footer
         AppendMenuW(h_menu, MF_STRING, ID_REFRESH, to_wide("refresh now").as_ptr());
-        append_footer_menu_items(h_menu);
+        attach_icon(h_menu, MENU_ICON_REFRESH, &mut menu_icons);
+        append_footer_menu_items(h_menu, &mut menu_icons);
     } else {
         // Disconnected or connecting state
         let status_str = if state.connecting {
@@ -1147,9 +2797,11 @@ unsafe fn show_tray_menu(hwnd: HWND) {
                 let label = format!("{}{}", dev.name, tag);
                 let item_id = ID_HEADSET_BASE + idx;
                 AppendMenuW(h_dev_menu, MF_STRING | check, item_id, to_wide(&label).as_ptr());
+                attach_icon(h_dev_menu, dev_icon_idx, &mut menu_icons);
             }
             let dev_label = format!("device: {}", state.device_name);
             AppendMenuW(h_menu, MF_POPUP, h_dev_menu as usize, to_wide(&dev_label).as_ptr());
+            attach_icon(h_menu, dev_icon_idx, &mut menu_icons);
         }
 
         AppendMenuW(h_menu, MF_SEPARATOR, 0, null_mut());
@@ -1160,13 +2812,20 @@ unsafe fn show_tray_menu(hwnd: HWND) {
             MF_STRING
         };
         AppendMenuW(h_menu, refresh_flags, ID_REFRESH, to_wide("refresh now").as_ptr());
-        append_footer_menu_items(h_menu);
+        attach_icon(h_menu, MENU_ICON_REFRESH, &mut menu_icons);
+        append_footer_menu_items(h_menu, &mut menu_icons);
     }
+
+    let mut owner_store = Vec::new();
+    prepare_fluent_owner_draw_menu(h_menu, &menu_icons, &mut owner_store);
 
     let mut pt = POINT { x: 0, y: 0 };
     GetCursorPos(&mut pt);
     SetForegroundWindow(hwnd);
 
+    ACTIVE_MENU = h_menu;
+
+    let _hook_guard = CbtMenuHookGuard::enter();
     let choice = TrackPopupMenuEx(
         h_menu,
         TPM_RETURNCMD,
@@ -1175,9 +2834,13 @@ unsafe fn show_tray_menu(hwnd: HWND) {
         hwnd,
         null_mut(),
     ) as usize;
+    drop(_hook_guard);
+
+    ACTIVE_MENU = null_mut();
 
     PostMessageW(hwnd, WM_NULL, 0, 0);
     DestroyMenu(h_menu);
+    drop(owner_store);
 
     if choice != 0 {
         handle_menu_command(hwnd, choice);
@@ -1424,7 +3087,7 @@ pub unsafe fn show_about_dialog(owner: HWND, manager: &DeviceManager) {
          Lightweight Windows tray app for Sony headphones and earbuds. Battery, ANC, EQ, Clear Bass, and multipoint controls. Pure Rust, one tiny executable.\n\n\
          author: Dimu (@pdimu)\n\
          co-author: Google Gemini 3.8 Flash\n\
-         source: https://github.com/pdimu/connect-tray\n\n\
+         source: https://github.com/pdimu/connectTray\n\n\
          diagnostics:\n\
          • uptime: {}\n\
          • active device: {} ({})\n\
@@ -1587,7 +3250,7 @@ pub unsafe fn show_about_dialog(owner: HWND, manager: &DeviceManager) {
 
     create_row("author:", "Dimu (@pdimu)", 124);
     create_row("co-author:", "Google Gemini 3.8 Flash", 148);
-    create_row("source:", "https://github.com/pdimu/connect-tray", 172);
+    create_row("source:", "https://github.com/pdimu/connectTray", 172);
 
     let h_diag_hdr = CreateWindowExW(
         0,
@@ -2205,9 +3868,9 @@ unsafe fn handle_menu_command(hwnd: HWND, cmd_id: usize) {
             show_about_dialog(hwnd, manager);
         }
         ID_SOURCE_CODE => {
-            let prompt = "Open project repository on GitHub?\n\nhttps://github.com/pdimu/connect-tray";
+            let prompt = "Open project repository on GitHub?\n\nhttps://github.com/pdimu/connectTray";
             if show_confirm_dialog(hwnd, "Sony Connect Tray", prompt, false) {
-                open_url("https://github.com/pdimu/connect-tray");
+                open_url("https://github.com/pdimu/connectTray");
             }
         }
         ID_DEBUG_TOGGLE => {
@@ -2238,8 +3901,8 @@ unsafe fn handle_menu_command(hwnd: HWND, cmd_id: usize) {
             PostQuitMessage(0);
         }
         ID_UNINSTALL => {
-            let prompt = "This will disable autostart, remove the Start Menu shortcut, and delete local application data.\n\nAre you sure you want to uninstall connect-tray?";
-            if show_confirm_dialog(hwnd, "uninstall connect-tray", prompt, true) {
+            let prompt = "This will disable autostart, remove the Start Menu shortcut, and delete local application data.\n\nAre you sure you want to uninstall connectTray?";
+            if show_confirm_dialog(hwnd, "uninstall connectTray", prompt, true) {
                 let mut hkey: HKEY = null_mut();
                 if RegOpenKeyExW(HKEY_CURRENT_USER, to_wide(RUN_KEY_PATH).as_ptr(), 0, KEY_WRITE, &mut hkey) == 0 {
                     let _ = RegDeleteValueW(hkey, to_wide(APP_REG_NAME).as_ptr());
